@@ -42,6 +42,24 @@ Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
 `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY` (segredo existente, não lido),
 `PUBLIC_BASE_URL`, `ENVIRONMENT=production`, `CHECKOUT_ENABLED=false`.
 
+## R5.2 — endurecimento de segurança e acessibilidade
+
+Commit `884a4f6`. A origem técnica da loja passou a responder com a mesma postura do
+portal: `Content-Security-Policy` (em HTML), `Strict-Transport-Security`,
+`Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Permitted-Cross-Domain-Policies`,
+`X-Frame-Options: DENY`, `nosniff` e `Referrer-Policy: no-referrer`. Páginas privadas
+(`/meus-materiais`, `/confirmar`, `/adm*`) recebem `x-robots-tag: noindex` em qualquer
+hostname; o catálogo público segue indexável.
+
+Auditoria da superfície pública em produção: 403 para tokens de download aleatórios,
+404 para métodos indevidos e para administração via portal, SQL parametrizado, sem CORS
+aberto, erro genérico sem stack trace. Acessibilidade medida na árvore de acessibilidade
+do navegador: `lang=pt-BR`, landmarks completos, um `h1` por página e zero controles sem
+nome acessível. Relatório completo em `reports/security-audit-R5.md` do checkpoint.
+
+Evidências: 131/131 testes (5 novos de cabeçalhos), `tsc`, build Pages, `schema_smoke`
+0001–0011, `npm audit` 0 e CI verde (run #115).
+
 ## Pendências bloqueantes antes de habilitar vendas
 
 1. `RESEND_API_KEY` ausente. Além do envio de PDFs, ela bloqueia: ativação de PIN do
