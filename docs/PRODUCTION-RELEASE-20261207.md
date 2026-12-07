@@ -42,6 +42,22 @@ Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
 `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY` (segredo existente, não lido),
 `PUBLIC_BASE_URL`, `ENVIRONMENT=production`, `CHECKOUT_ENABLED=false`.
 
+## R5.3 — homologação do ciclo completo de compra
+
+Nenhuma mudança de comportamento em produção. Entraram o harness reproduzível
+`tools/lifecycle-simulation.mjs` e o guia `docs/OPERACAO-E-HOMOLOGACAO.md`.
+
+O harness executa o ciclo inteiro com os módulos reais e um PDF real, sem dinheiro e sem
+rede: criação do checkout → webhook repetido (idempotência) → `payment_check` com valor
+conferido no servidor → entrega com marca d'água → biblioteca → liberação progressiva →
+download autorizado → estorno com revogação. **22/22 verificações aprovadas**, incluindo:
+
+- 2 entregas do mesmo webhook geram **1** evento de pagamento e nenhuma cobrança extra;
+- primeiro e-mail contém **apenas** o material já liberado (nenhum título bloqueado vaza);
+- cronograma cobre exatamente **7 dias** entre o primeiro e o último arquivo;
+- pedido só vira `delivered` depois de preparar os 8 arquivos;
+- estorno devolve 200, revoga token e o download do próprio dono passa a **403**.
+
 ## R5.2 — endurecimento de segurança e acessibilidade
 
 Commit `884a4f6`. A origem técnica da loja passou a responder com a mesma postura do
