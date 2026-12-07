@@ -1,4 +1,5 @@
 import { Env, json,plain,html,readJSON,adminIdentity,originOK } from "./infra";
+import { PORTAL_STORE_BASE,STORE_PREFIX,publicStoreRoute,prefixTemplate } from "./domain/public-store";
 import { seoRobots, seoSitemap } from "./seo";
 import { storefront,productPage,myMaterials,adminPage,adminImport } from "./ui";
 import { salesPage, rotateOffer } from "./sales-pages";
@@ -128,9 +129,58 @@ async function route(req:Request,env:Env,ctx:ExecutionContext):Promise<Response>
  
  return json({error:"Rota não encontrada"},404);
 }
+/** Adapter for the public portal. Admin routes and private data are never mounted. */
+async function publicMount(req:Request,env:Env,ctx:ExecutionContext){
+ const url=new URL(req.url);
+ if(url.pathname===STORE_PREFIX||url.pathname===STORE_PREFIX+"/"){
+  if(req.method!=="GET")return plain("Método não permitido",405);
+  return new Response(null,{status:302,headers:{location:STORE_PREFIX+"/loja","cache-control":"no-store"}});
+ }
+ const path=url.pathname.slice(STORE_PREFIX.length);
+ if(!publicStoreRoute(path,req.method))return plain("Rota não encontrada",404);
+ if(path==="/api/checkout"&&env.PUBLIC_CUSTOMER_BASE_URL!==PORTAL_STORE_BASE)
+  return json({error:"Integração com o portal ainda em configuração"},503);
+ url.pathname=path;
+ const r=await route(new Request(url,req),env,ctx);
+ const h=new Headers(r.headers);
+ h.set("cache-control","private, no-store");
+ h.set("referrer-policy","no-referrer");
+ const cookie=h.get("set-cookie");
+ if(cookie)h.set("set-cookie",cookie.replace(/; Path=\//i,"; Path="+STORE_PREFIX+"/"));
+ const location=h.get("location");
+ if(location){
+  if(!/^\/oferta-0[1-4]$/.test(location))return plain("Redirecionamento indisponível",502);
+  h.set("location",STORE_PREFIX+location);
+ }
+ const type=h.get("content-type")||"";
+ if(type.includes("text/html")){
+  h.delete("content-length");h.delete("etag");
+  const original=await r.text();
+  const transformed=prefixTemplate(original)
+   .replaceAll(url.origin+"/brand/",PORTAL_STORE_BASE+"/brand/")
+   .replaceAll(url.origin+path,PORTAL_STORE_BASE+path)
+   .replaceAll("https://atpcursos.cronogramaatp.com.br/produto/",PORTAL_STORE_BASE+"/produto/");
+  return new Response(transformed,{status:r.status,headers:h});
+ }
+ if(path==="/app.js"){
+  h.delete("content-length");h.delete("etag");
+  // The portal owns the root service worker. Do not register the store worker here.
+  return new Response(prefixTemplate(await r.text()).replace('if("serviceWorker" in navigator','if(false&&"serviceWorker" in navigator'),{status:r.status,headers:h});
+ }
+ if(path==="/manifest.webmanifest"&&r.ok){
+  const m=await r.json() as {scope:string;start_url:string;icons:{src:string}[]};
+  m.scope=STORE_PREFIX+"/";m.start_url=STORE_PREFIX+"/loja";
+  m.icons=m.icons.map(icon=>({...icon,src:STORE_PREFIX+icon.src}));
+  h.delete("content-length");h.delete("etag");
+  return new Response(JSON.stringify(m),{status:r.status,headers:h});
+ }
+ return new Response(r.body,{status:r.status,headers:h});
+}
 export default {
  async fetch(req:Request,env:Env,ctx:ExecutionContext){
-  try{return await route(req,env,ctx)}
+  try{const path=new URL(req.url).pathname;
+   return path===STORE_PREFIX||path.startsWith(STORE_PREFIX+"/")?await publicMount(req,env,ctx):await route(req,env,ctx);
+  }
   catch(err){
    const m=err instanceof Error?err.message:"unknown";
    if(["invalid order","product invalid","cart size invalid","invalid completedOrders"].includes(m))

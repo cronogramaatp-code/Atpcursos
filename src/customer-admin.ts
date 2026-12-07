@@ -1,3 +1,4 @@
+import { customerBase } from "./domain/public-store";
 import { Env,json,readJSON,emailHash,uuid,now } from "./infra";
 import { normalizeEmail,validEmail,validName,validCourtesyExpiry,newSecret,secretHash } from "./domain/customer";
 
@@ -67,7 +68,7 @@ export async function issueCourtesy(env:Env,grantId:string,c?:Customer,title?:st
  const token=newSecret(),hash=await secretHash(token);
  await env.DB.prepare("INSERT INTO courtesy_download_tokens(token_hash,grant_id,expires_at,remaining_uses) VALUES(?,?,?,?)")
   .bind(hash,grantId,now()+72*3600,5).run();
- const link=(env.PUBLIC_BASE_URL||"").replace(/\/$/,"")+"/api/courtesy/"+token;
+ const link=customerBase(env)+"/api/courtesy/"+token;
  const sent=await send(env,recipient,"ATPCursos — seu PDF de cortesia",
   "Você recebeu gratuitamente: "+(title||row.title)+".\nBaixe seu PDF personalizado pelo link privado (72 horas, até 5 acessos): "+link+"\nATPCursos");
  if(!sent)await env.DB.prepare("UPDATE courtesy_download_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE token_hash=?").bind(hash).run();
@@ -102,7 +103,7 @@ async function issueAction(env:Env,actor:string,id:string,action:"password_reset
  const token=newSecret(),hash=await secretHash(token),expiry=now()+3600;
  await env.DB.prepare("INSERT INTO customer_action_tokens(token_hash,customer_id,action,pending_email,expires_at) VALUES(?,?,?,?,?)")
   .bind(hash,id,action,action==="email_change"?to:null,expiry).run();
- const link=(env.PUBLIC_BASE_URL||"").replace(/\/$/,"")+"/confirmar?acao="+action+"&token="+token;
+ const link=customerBase(env)+"/confirmar?acao="+action+"&token="+token;
  const success=await send(env,to,action==="email_change"?"Confirme seu novo e-mail — ATPCursos":"Crie ou redefina sua senha — ATPCursos",
   action==="email_change"?"Confirme a alteração do e-mail por este link (válido por uma hora): "+link:
   "Acesse para criar ou redefinir sua senha de acesso aos materiais ATPCursos (válido por uma hora): "+link);

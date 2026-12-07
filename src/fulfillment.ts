@@ -1,3 +1,4 @@
+import { customerBase } from "./domain/public-store";
 import { personalize } from "./pdf-personalize";
 import { fulfillBundleOrder } from "./bundle-fulfillment";
 export { personalize } from "./pdf-personalize";
@@ -39,7 +40,7 @@ export async function fulfillOrder(env:Env,id:string){
    const token=uuid()+uuid(),tokenHash=await sha256(token);
    await env.DB.prepare("INSERT INTO download_tokens(token_hash,delivery_id,expires_at,remaining_uses) VALUES(?,?,?,?)")
     .bind(tokenHash,delivery.id,now()+72*3600,5).run();
-   const link=env.PUBLIC_BASE_URL+"/api/download/"+token;
+   const link=customerBase(env)+"/api/download/"+token;
    const title=item.title_snapshot.replace(/[<>\r\n]/g," ").slice(0,120);
    const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",
     headers:{"authorization":"Bearer "+env.RESEND_API_KEY,"content-type":"application/json","Idempotency-Key":delivery.id},

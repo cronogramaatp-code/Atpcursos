@@ -1,15 +1,15 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { validPublicBase } from "./domain/public-store";
 export interface Env {
  DB: D1Database; PDFS: R2Bucket; ASSETS: Fetcher; ENVIRONMENT?: string;
  INFINITEPAY_HANDLE?: string; INFINITEPAY_API_KEY?: string; RESEND_API_KEY?: string; RESEND_FROM_EMAIL?: string;
- PUBLIC_BASE_URL?: string; BUYER_HASH_KEY?: string; PIN_PEPPER?: string; CHECKOUT_ENABLED?: string;
+ PUBLIC_BASE_URL?: string; PUBLIC_CUSTOMER_BASE_URL?: string; BUYER_HASH_KEY?: string; PIN_PEPPER?: string; CHECKOUT_ENABLED?: string;
  ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string; ADMIN_ALLOWED_EMAILS?: string;
 }
 export function deliveryConfigReady(env:Env):boolean {
  if(!env.BUYER_HASH_KEY||env.BUYER_HASH_KEY.length<32||!env.PIN_PEPPER||env.PIN_PEPPER.length<32||
     !env.RESEND_API_KEY?.trim()||!env.RESEND_FROM_EMAIL?.trim()||!env.PUBLIC_BASE_URL||!env.DB||!env.PDFS)return false;
- try { const u=new URL(env.PUBLIC_BASE_URL);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&u.pathname==="/"&&!u.search&&!u.hash; }
- catch { return false; }
+ return validPublicBase(env.PUBLIC_BASE_URL)&&validPublicBase(env.PUBLIC_CUSTOMER_BASE_URL||env.PUBLIC_BASE_URL);
 }
 export const uuid=()=>crypto.randomUUID();
 export const now=()=>Math.floor(Date.now()/1000);

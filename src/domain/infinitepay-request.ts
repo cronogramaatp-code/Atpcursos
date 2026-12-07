@@ -1,3 +1,4 @@
+import { validPublicBase } from "./public-store";
 /** Server-side request builder for the documented InfinitePay checkout contract. */
 type Credentials = { handle?: string; apiKey?: string };
 type Order = { id: string; totalCents: number; name: string; email: string; origin: string };
@@ -7,14 +8,13 @@ export function buildCheckoutRequest(credentials: Credentials, order: Order, now
   if (!key && !handle) throw new Error("INFINITEPAY_NOT_CONFIGURED");
   if (!Number.isSafeInteger(order.totalCents) || order.totalCents < 100 || !order.id ||
       !Number.isFinite(nowMs)) throw new Error("INVALID_CHECKOUT");
-  const origin = new URL(order.origin);
-  if (origin.protocol !== "https:" || origin.username || origin.password || origin.port ||
-      origin.pathname !== "/" || origin.search || origin.hash) throw new Error("INVALID_ORIGIN");
-  const webhook = origin.origin + "/api/webhooks/infinitepay";
+  if (!validPublicBase(order.origin)) throw new Error("INVALID_ORIGIN");
+  const base = order.origin.replace(/\/$/,"");
+  const webhook = base + "/api/webhooks/infinitepay";
   const headers: Record<string, string> = {"Content-Type": "application/json"};
   const common = {
     order_nsu: order.id,
-    redirect_url: origin.origin + "/meus-materiais",
+    redirect_url: base + "/meus-materiais",
     items: [{quantity: 1, price: order.totalCents, description: "Pedido digital ATP " + order.id.slice(0, 8)}],
     customer: {name: order.name, email: order.email}
   };

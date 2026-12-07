@@ -1,3 +1,4 @@
+import { customerBase } from "./domain/public-store";
 import { Env, json, uuid, readJSON, moneyOK, emailOK, emailHash, sha256, now, deliveryConfigReady } from "./infra";
 import { buildCheckoutRequest, buildPaymentCheckRequest } from "./domain/infinitepay-request";
 import { quotePrice } from "./domain/pricing";
@@ -52,7 +53,7 @@ export async function createCheckout(req:Request,env:Env){
   statements.push(env.DB.prepare("INSERT INTO order_item_files(id,order_item_id,product_file_id,title_snapshot,original_key_snapshot,position) SELECT lower(hex(randomblob(16))),?,id,title,original_key,ROW_NUMBER() OVER(ORDER BY position,created_at,id)-1 FROM product_files WHERE product_id=?")
    .bind(itemId,p.id));
  }
- await env.DB.batch(statements); const origin=env.PUBLIC_BASE_URL||new URL(req.url).origin;
+ await env.DB.batch(statements); const origin=customerBase(env);
  const provider=buildCheckoutRequest({handle:env.INFINITEPAY_HANDLE,apiKey:env.INFINITEPAY_API_KEY},
   {id:orderId,totalCents:pricing.totalCents,name,email,origin},Date.now());
  const r=await fetch("https://api.checkout.infinitepay.io/links",{

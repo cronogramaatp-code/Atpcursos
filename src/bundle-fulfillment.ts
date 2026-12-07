@@ -1,3 +1,4 @@
+import { customerBase } from "./domain/public-store";
 import { Env, plain, now, sha256, uuid } from "./infra";
 import { personalize } from "./pdf-personalize";
 import { MAX_PDF_BYTES } from "./product-files";
@@ -66,9 +67,9 @@ export async function fulfillBundleOrder(env:Env,orderId:string):Promise<boolean
    const token=uuid()+uuid();
    await env.DB.prepare("INSERT INTO bundle_download_tokens(token_hash,delivery_id,expires_at,remaining_uses) VALUES(?,?,?,?)")
     .bind(await sha256(token),f.id,Math.max(now(),f.release_at)+72*3600,5).run();
-   links.push(cleanLabel(f.title_snapshot)+" — disponível a partir de "+new Date(f.release_at*1000).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})+" (Brasília)\n"+env.PUBLIC_BASE_URL+"/api/bundle-download/"+token);
+   links.push(cleanLabel(f.title_snapshot)+" — disponível a partir de "+new Date(f.release_at*1000).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})+" (Brasília)\n"+customerBase(env)+"/api/bundle-download/"+token);
   }
-  const message="Seu pagamento ATP Concursos foi confirmado. Os materiais já preparados e liberados estão abaixo; os demais podem ser consultados na biblioteca. Nos combos, o último PDF fica disponível após sete dias completos.\n\n"+links.join("\n\n")+"\n\nCada link permite até 5 downloads e expira em 72 horas. Para acessar todos os materiais liberados e futuros, crie seu PIN com o e-mail da compra na biblioteca: "+env.PUBLIC_BASE_URL+"/meus-materiais";
+  const message="Seu pagamento ATP Concursos foi confirmado. Os materiais já preparados e liberados estão abaixo; os demais podem ser consultados na biblioteca. Nos combos, o último PDF fica disponível após sete dias completos.\n\n"+links.join("\n\n")+"\n\nCada link permite até 5 downloads e expira em 72 horas. Para acessar todos os materiais liberados e futuros, crie seu PIN com o e-mail da compra na biblioteca: "+customerBase(env)+"/meus-materiais";
   const mail=await fetch("https://api.resend.com/emails",{
    method:"POST",headers:{"authorization":"Bearer "+env.RESEND_API_KEY,"content-type":"application/json","Idempotency-Key":"bundle-"+orderId},
    body:JSON.stringify({from:env.RESEND_FROM_EMAIL,to:[order.buyer_email],subject:"Seus PDFs atpconcursos estão prontos",text:message})

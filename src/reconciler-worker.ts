@@ -1,5 +1,6 @@
 import { reconcile } from "./checkout";
 import type { Env } from "./infra";
+import { validPublicBase } from "./domain/public-store";
 
 /**
  * Dedicated scheduled entrypoint. No public store or admin APIs are mounted here.
@@ -31,7 +32,7 @@ export default {
   if(env.RECONCILIATION_ENABLED!=="true")return;
   if(!env.DB||!env.PDFS||!env.ASSETS||!(env.INFINITEPAY_API_KEY?.trim()||env.INFINITEPAY_HANDLE?.trim())||
      !env.BUYER_HASH_KEY||!env.RESEND_API_KEY||!env.RESEND_FROM_EMAIL||
-     !validStoreOrigin(env))
+     !validStoreOrigin(env)||!validPublicBase(env.PUBLIC_CUSTOMER_BASE_URL||env.PUBLIC_BASE_URL||""))
    throw Error("RECONCILER_MISCONFIGURED");
   await reconcile(env);
  }
