@@ -18,7 +18,7 @@ export function publicStoreRoute(path:string,method:string):boolean {
  if (/%|\\|\/\//.test(path)) return false;
  if(method==="GET") return [
   /^\/(?:loja|meus-materiais|confirmar|ofertas|oferta-0[1-4]|app\.js|manifest\.webmanifest)$/,
-  /^\/produto\/[a-z0-9-]+$/, /^\/brand\/[a-zA-Z0-9_.-]+$/, /^\/api\/(?:products|recommendations|customer\/me)$/,
+  /^\/produto\/[a-z0-9-]+$/, /^\/brand\/(?:covers\/[a-z0-9-]+\.svg|[a-zA-Z0-9_.-]+)$/, /^\/api\/(?:products|recommendations|customer\/me)$/,
   /^\/api\/products\/[a-z0-9-]+$/, /^\/api\/(?:bundle-download|download)\/[a-f0-9-]{72}$/i,
   /^\/api\/courtesy\/[a-f0-9]{64}$/i,
   /^\/api\/customer\/purchases\/(?:bundle|legacy)\/[a-f0-9-]{36}\/download$/i,
