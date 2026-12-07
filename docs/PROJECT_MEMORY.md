@@ -78,7 +78,11 @@ Esta seção **substitui** o estado de "não publicado" das seções anteriores.
 - **Bloqueio para vender:** `RESEND_API_KEY` ausente. Ela impede o envio de PDFs, a
   ativação do PIN administrativo, a redefinição de senha do aluno, os alertas de venda e
   a própria elegibilidade do checkout. Também pendentes: rotação da chave InfinitePay,
-  teste de pagamento real com estorno, rota administrativa de estorno e cupons.
+  teste de pagamento real com estorno e interface de operação dos cupons no painel.
+- Sistema comercial completo no servidor desde a R5.1 (commit `9ec1875`, migração `0011`):
+  registro de estorno com revogação de tokens, listagem de pedidos e cupons promocionais
+  com limite de uso garantido por gatilho no banco. Falta apenas a interface do painel
+  para operar pedidos/cupons, que depende do PIN administrativo (logo, do Resend).
 - A biblioteca local do VAIO tem 84 PDFs válidos cobrindo 9 concursos (Itanhaém, Mauá,
   Guarulhos, Paulínia, São Gonçalo, Limeira, PM-PE, CBM-PE). Os 3 concursos sem arquivos
   vinculados **têm** material disponível; falta decisão editorial de quais simulados

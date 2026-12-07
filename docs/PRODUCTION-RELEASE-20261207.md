@@ -51,9 +51,32 @@ Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
    para sair de `RECONCILIATION_ENABLED=false`.
 3. Rotação da chave InfinitePay já compartilhada, antes da abertura comercial.
 4. Teste de pagamento real com valor definido e procedimento de estorno.
-5. Controle de estorno pela interface: o bloqueio de acesso já ocorre quando o status do
-   pedido é `refunded`, mas não existe rota administrativa para registrar o estorno.
-6. Cupons promocionais não implementados.
+
+Cupons e registro de estorno **foram implementados** na release seguinte; ver abaixo.
+
+## R5.1 — estornos e cupons (mesmo dia)
+
+Commit `9ec187529e4072e52b45b618496a8fa298e773ab`, migração `0011_refunds_coupons.sql`
+aplicada em produção com backup prévio.
+
+- **Estorno:** `POST /api/admin/orders/:id/refund` (Access + PIN). Muda o pedido para
+  `refunded`, grava `refunded_at`/`refund_note`, revoga os tokens de download pendentes e
+  registra auditoria. O acesso cai porque todas as rotas de download exigem
+  `status IN ('paid','delivered')`. Pedido já estornado ou não pago é recusado.
+- **Pedidos:** `GET /api/admin/orders` paginado, com valor, status, cupom e nº de arquivos.
+- **Cupons:** `GET/POST /api/admin/coupons` e `POST /api/admin/coupons/:id/(activate|deactivate)`.
+  Percentual ou valor fixo, mínimo de compra, limite de usos e janela de validade.
+- **Limite no banco:** o gatilho `coupon_redemption_guard` recusa redenção de cupom
+  inativo, fora da janela ou esgotado. Se o gatilho abortar, o lote inteiro volta atrás e
+  o pedido não existe — nenhuma cobrança é criada.
+- **Regra de preço:** o cupom incide depois do desconto de fidelidade e nunca reduz o
+  total abaixo de R$ 1,00 (mínimo da InfinitePay).
+- **Interface:** campo de cupom no formulário do produto, com recotação e exibição do
+  desconto. A administração não é exposta no portal (`/pdfs/api/admin/*` → 404).
+
+Evidências: 126/126 testes (11 novos), `tsc`, build Pages, `schema_smoke` 0001–0011 e
+`npm audit` zero; CI verde; verificação em produção do cupom (10% sobre R$ 37,00 →
+R$ 33,30) com cupom temporário removido em seguida.
 
 ## Evidências desta release
 
