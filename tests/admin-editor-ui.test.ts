@@ -7,7 +7,8 @@ test("admin draft editor can list, add and remove PDF files using existing prote
  assert.match(clientJS,/\/api\/admin\/products\//);
  assert.match(clientJS,/\/files/);
  assert.match(clientJS,/method:"DELETE"/);
- assert.match(clientJS,/maxProductFiles/);
+ assert.doesNotMatch(clientJS,/maxProductFiles/);
+ assert.match(clientJS,/Sem teto comercial de PDFs por combo/);
  assert.match(clientJS,/maxFileBytes/);
  assert.match(clientJS,/name=.+encodeURIComponent/);
  assert.match(clientJS,/f\.page_count===1/);
