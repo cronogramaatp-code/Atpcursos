@@ -42,6 +42,24 @@ Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
 `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY` (segredo existente, não lido),
 `PUBLIC_BASE_URL`, `ENVIRONMENT=production`, `CHECKOUT_ENABLED=false`.
 
+## R5.5 — capas de produto
+
+Commits `1b44224` (loja), `88604fa` (allowlist) e `b2af5fa` (portal).
+
+- Cinco capas SVG próprias (Itanhaém, Mauá, Guarulhos, Paulínia, São Gonçalo), geradas por
+  `tools/generate-covers.mjs`, no lugar do bloco genérico "PDF".
+- Catálogo e página de produto usam `/brand/covers/<slug>.svg` com **fallback para texto**:
+  se a capa faltar, nada quebra.
+- **Correção encontrada na verificação:** as capas respondiam 200 na origem da loja mas
+  **404 no portal**, porque o gateway só permitia um segmento sob `/brand/`. A allowlist do
+  portal e do namespace público da loja passou a aceitar `brand/covers/<slug>.svg`, com
+  bloqueio de travessia coberto por teste (`..%2f`, subpasta, `%00`, `../api/admin`).
+- Novo produto: acrescentar a entrada no gerador e rodar `node tools/generate-covers.mjs`.
+
+Evidências: 145/145 testes na loja (5 novos de capa), 6/6 testes de gateway no portal
+(1 novo de capa e travessia), 1/1 integração, capas servidas em
+`/pdfs/brand/covers/...` com `image/svg+xml` e renderização confirmada no navegador.
+
 ## R5.4 — painel de pedidos, estornos e cupons
 
 Commit `66c2d92`. A interface que faltava para operar o comercial entrou em `/adm/pedidos`
