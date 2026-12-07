@@ -42,6 +42,28 @@ Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
 `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY` (segredo existente, não lido),
 `PUBLIC_BASE_URL`, `ENVIRONMENT=production`, `CHECKOUT_ENABLED=false`.
 
+## R5.4 — painel de pedidos, estornos e cupons
+
+Commit `66c2d92`. A interface que faltava para operar o comercial entrou em `/adm/pedidos`
+(atrás de Cloudflare Access + PIN, mesmo padrão visual das demais telas):
+
+- tabela de pedidos paginada com data, comprador, status, valor, cupom, nº de arquivos e
+  ação de estorno com motivo opcional;
+- criação de cupom (percentual ou valor fixo, mínimo, limite de usos, expiração) e
+  ativação/desativação direto na lista;
+- menu administrativo atualizado nas três telas existentes;
+- nenhum preço ou desconto é calculado no navegador: toda ação chama `/api/admin/*` e o
+  servidor decide.
+
+Verificação: 136/136 testes (5 novos de painel e gate), `tsc`, build Pages, renderização
+local conferida em desktop e mobile, e em produção `/adm/pedidos` responde 302 para o
+Cloudflare Access sem vazar conteúdo.
+
+**Correção de processo:** uma reescrita anterior de `src/ui.ts` por script de shell
+converteu o arquivo para outra codificação e produzia mojibake nos acentos. O arquivo foi
+restaurado do Git, as alterações foram reaplicadas pela ferramenta correta e uma varredura
+do repositório confirma **zero mojibake**. A loja publicada nunca foi afetada.
+
 ## R5.3 — homologação do ciclo completo de compra
 
 Nenhuma mudança de comportamento em produção. Entraram o harness reproduzível
