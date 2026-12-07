@@ -16,32 +16,22 @@ deve ser executado com segredo colado em chat, issue, log ou arquivo versionado.
 
 ## 2. Habilitação — passo a passo
 
-### 2.1 Resend (única credencial ausente)
+### 2.1 Resend (concluído)
 
-1. Obter a chave no painel do Resend (domínio `atpcursos.cronogramaatp.com.br` já verificado).
-2. Gravar no projeto da loja (o comando pede o valor interativamente):
+`RESEND_API_KEY` está gravada como segredo no projeto da loja e no Worker do reconciliador.
+A chave foi validada na API do Resend, o domínio `atpcursos.cronogramaatp.com.br` consta
+como **verified** (`sa-east-1`) e um e-mail de teste foi **entregue** ao endereço
+administrativo. `RESEND_FROM_EMAIL` já aponta para esse domínio.
+
+Não é preciso repetir esta etapa. Para trocar a chave no futuro use os mesmos comandos
+abaixo (o valor é pedido interativamente e nunca fica em arquivo):
 
 ```bash
 npx wrangler pages secret put RESEND_API_KEY --project-name atpcursos-producao
-```
-
-3. Gravar também no reconciliador:
-
-```bash
 npx wrangler secret put RESEND_API_KEY --config wrangler.reconciler.production.jsonc
-npx wrangler secret put INFINITEPAY_API_KEY --config wrangler.reconciler.production.jsonc
-npx wrangler secret put BUYER_HASH_KEY --config wrangler.reconciler.production.jsonc
-npx wrangler secret put PIN_PEPPER --config wrangler.reconciler.production.jsonc
 ```
 
-   `BUYER_HASH_KEY` e `PIN_PEPPER` do reconciliador devem ser **os mesmos** já gravados no
-   projeto da loja. Se forem regravados nos dois lados, nenhum pedido existente é afetado;
-   se forem diferentes, o reconciliador ainda funciona, mas a rotação fica inconsistente.
-
-4. Confirmar leitura de configuração sem chamar pagamento: `GET /health` deve continuar
-   `ready: true` e `POST /api/checkout` deve passar a responder 200 com `checkoutUrl`.
-5. Com a chave no lugar, o administrador consegue pedir o link de ativação do PIN em
-   `/adm` e o painel passa a abrir.
+Depois de gravar um segredo, é necessário **um novo deployment** para que ele passe a valer.
 
 ### 2.2 PIN administrativo
 
@@ -52,13 +42,19 @@ npx wrangler secret put PIN_PEPPER --config wrangler.reconciler.production.jsonc
 
 ### 2.3 Reconciliador
 
-1. Editar `wrangler.reconciler.production.jsonc` e trocar
-   `"RECONCILIATION_ENABLED": "false"` por `"true"`.
-2. Publicar: `npx wrangler deploy --config wrangler.reconciler.production.jsonc`.
-3. Conferir no painel: `atpconcursos-reconciler` com cron `*/10 * * * *` e sem erros.
+O reconciliador já tem `RESEND_API_KEY` gravada. Falta a credencial de pagamento:
 
-Sem Credenciais e sem Resend o worker falha com `RECONCILER_MISCONFIGURED` de propósito:
-não execute a etapa 2.3 antes da 2.1.
+1. Gravar a chave InfinitePay **rotacionada** também no Worker:
+   `npx wrangler secret put INFINITEPAY_API_KEY --config wrangler.reconciler.production.jsonc`.
+2. Editar `wrangler.reconciler.production.jsonc` e trocar
+   `"RECONCILIATION_ENABLED": "false"` por `"true"`.
+3. Publicar: `npx wrangler deploy --config wrangler.reconciler.production.jsonc`.
+4. Conferir no painel: `atpconcursos-reconciler` com cron `*/10 * * * *` e sem erros.
+
+Sem a credencial de pagamento o worker falha de propósito com `RECONCILER_MISCONFIGURED`.
+O webhook processa o pagamento no momento do evento; o reconciliador é a rede de segurança
+para eventos que falharem, então a loja pode operar antes dele — mas não convém abrir
+vendas sem essa rede ligada.
 
 ### 2.4 Rotação da chave InfinitePay
 

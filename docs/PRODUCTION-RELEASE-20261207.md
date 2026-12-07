@@ -42,6 +42,23 @@ Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
 `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY` (segredo existente, não lido),
 `PUBLIC_BASE_URL`, `ENVIRONMENT=production`, `CHECKOUT_ENABLED=false`.
 
+## R6.0 — credencial de e-mail configurada e validada
+
+- `RESEND_API_KEY` gravada como segredo no projeto `atpcursos-producao` (produção) e no
+  Worker `atpconcursos-reconciler`. Nenhum valor foi escrito em arquivo, repositório, log
+  ou relatório.
+- Chave validada na API do Resend: domínio `atpcursos.cronogramaatp.com.br` consta como
+  **verified** em `sa-east-1`, coerente com o `RESEND_FROM_EMAIL` já configurado.
+- **Teste de entrega real:** e-mail enviado pelo domínio da loja ao endereço administrativo
+  retornou status **`delivered`** no Resend.
+- Novo deployment de produção (`51844d1f`, commit `7dc6341`) criado para que o segredo
+  passasse a valer — segredos de Pages só são anexados em um novo deployment.
+- `CHECKOUT_ENABLED` permanece **false**: a autorização para vender ainda não foi dada.
+- Efeito: `deliveryConfigReady()` passa a ser satisfeito, o que remove o bloqueio de
+  configuração do checkout e permite a ativação do PIN administrativo pelo proprietário.
+- Pendente no reconciliador: duplicar `INFINITEPAY_API_KEY` e ligar
+  `RECONCILIATION_ENABLED=true`.
+
 ## R5.6 — consolidação de repositórios e estado final
 
 - Portal: a branch `feat/pdf-store-integration-20261207` (que estava publicada) foi
