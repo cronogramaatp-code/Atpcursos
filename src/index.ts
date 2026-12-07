@@ -195,6 +195,8 @@ export default {
   }
   catch(err){
    const m=err instanceof Error?err.message:"unknown";
+   // Diagnóstico operacional sem PII: só o código do erro, nunca o payload do comprador.
+   try{console.error("STORE_ERROR",String(m).slice(0,120))}catch{/* logging é best-effort */}
    if(["invalid order","product invalid","cart size invalid","invalid completedOrders"].includes(m))
     response=json({error:"Dados do pedido inválidos"},422);
    else if(m==="too large")response=json({error:"Requisição excede limite"},413);

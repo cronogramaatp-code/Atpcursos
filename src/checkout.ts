@@ -8,6 +8,9 @@ import { notifyConfirmedSale } from "./sale-alerts";
 import { isTrustedCheckoutUrl,verifiedPaymentAmount } from "./domain/infinitepay";
 type P={id:string;title:string;price_cents:number;original_key:string};
 const isUUID=(v:string)=>/^[a-f0-9-]{36}$/i.test(v);
+/** Freio de abuso: um comprador não deve gerar links de pagamento sem limite. */
+export const CHECKOUT_WINDOW_MINUTES=15;
+export const MAX_PENDING_CHECKOUTS=3;
 export async function loadCoupon(env:Env,code:string){
  if(!code)return null;
  return await env.DB.prepare("SELECT c.id,c.code,c.kind,c.value,c.min_cents,c.max_uses,c.active,(SELECT COUNT(*) FROM coupon_redemptions r WHERE r.coupon_id=c.id) AS uses,CASE WHEN c.expires_at IS NOT NULL AND c.expires_at<=datetime('now') THEN 1 ELSE 0 END AS expired,CASE WHEN c.starts_at IS NOT NULL AND c.starts_at>datetime('now') THEN 1 ELSE 0 END AS not_started FROM coupons c WHERE c.code=?")
@@ -52,6 +55,12 @@ export async function createCheckout(req:Request,env:Env){
  ids=Array.isArray(d.productIds)&&d.productIds.every(x=>typeof x==="string")?d.productIds as string[]:[];
  if(name.length<2||name.length>120||/[<>\x00-\x1f]/.test(name)||!emailOK(email))return json({error:"Nome ou e-mail inválidos"},422);
  const {products,hash,pricing,coupon}=await quote(env,email,ids,d.coupon),orderId=uuid();
+ // Antes de criar qualquer cobrança: conter geração em massa de links por um mesmo
+ // comprador. Pedidos pagos/entregues não contam, então a compra legítima não trava.
+ const pending=await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE buyer_email_hash=? AND status='pending' AND created_at>datetime('now',?)")
+  .bind(hash,"-"+CHECKOUT_WINDOW_MINUTES+" minutes").first<{n:number}>();
+ if((pending?.n||0)>=MAX_PENDING_CHECKOUTS)
+  return json({error:"Muitas tentativas de pagamento. Aguarde alguns minutos."},429);
  // Read and validate all bundle files before inserting any order rows.
  const fileSets: {itemId:string;product:P}[]=[];
  for(const p of products){
