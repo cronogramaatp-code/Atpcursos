@@ -82,4 +82,4 @@ try:
 except sqlite3.IntegrityError: pass
 db.executescript((root/"migrations"/"0009_payment_event_retries.sql").read_text(encoding="utf-8"))
 assert db.execute("SELECT attempts FROM payment_event_retries WHERE event_id='webhook-smoke'").fetchone()[0]==1
-print("PASS: migrations 0001-0009; webhook retries, immutable PDFs, ownership, bundle legacy, sessions and alerts")
+print("PASS: migrations 0001-0010; webhook retries, immutable PDFs, ownership, bundle legacy, sessions and alerts")

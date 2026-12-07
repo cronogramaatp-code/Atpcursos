@@ -3,11 +3,11 @@ import { Env,emailHash,json,plain } from "./infra";
 type PurchaseRow={
  order_id:string; order_status:string; created_at:string; total_cents:number;
  title_snapshot:string; file_title:string; kind:string;
- delivery_id:string|null; delivery_status:string|null; personalized_key:string|null;
+ delivery_id:string|null; delivery_status:string|null; personalized_key:string|null; release_at:number|null;
 };
 export type CustomerPurchase={
  id:string;status:string;createdAt:string;totalCents:number;
- files:{id:string|null;title:string;kind:"bundle"|"legacy";status:string;downloadable:boolean}[];
+ files:{id:string|null;title:string;kind:"bundle"|"legacy";status:string;downloadable:boolean;releaseAt:number|null}[];
 };
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,7 +21,8 @@ export async function listCustomerPurchases(env:Env,customerId:string,verifiedEm
    CASE WHEN f.id IS NULL THEN 'legacy' ELSE 'bundle' END AS kind,
    CASE WHEN f.id IS NULL THEN d.id ELSE bd.id END AS delivery_id,
    CASE WHEN f.id IS NULL THEN d.status ELSE bd.status END AS delivery_status,
-   CASE WHEN f.id IS NULL THEN d.personalized_key ELSE bd.personalized_key END AS personalized_key
+   CASE WHEN f.id IS NULL THEN d.personalized_key ELSE bd.personalized_key END AS personalized_key,
+   rs.release_at
   FROM (
    SELECT id,status,created_at,total_cents
    FROM orders o
@@ -32,6 +33,7 @@ export async function listCustomerPurchases(env:Env,customerId:string,verifiedEm
   JOIN order_items i ON i.order_id=o.id
   LEFT JOIN order_item_files f ON f.order_item_id=i.id
   LEFT JOIN bundle_deliveries bd ON bd.order_item_file_id=f.id
+  LEFT JOIN bundle_release_schedule rs ON rs.file_id=f.id
   LEFT JOIN deliveries d ON d.order_item_id=i.id AND f.id IS NULL
   ORDER BY o.created_at DESC,o.id DESC,i.id,f.position,f.id
  `).bind(customerId,hash).all<PurchaseRow>();
@@ -49,9 +51,12 @@ export async function listCustomerPurchases(env:Env,customerId:string,verifiedEm
    title:row.file_title,
    kind,
    status:row.delivery_status??"pending",
+   releaseAt:row.release_at,
+
    downloadable:!!row.delivery_id&&!!row.personalized_key&&
     (row.delivery_status==="ready"||row.delivery_status==="sent")&&
-    (row.order_status==="paid"||row.order_status==="delivered")
+    (row.order_status==="paid"||row.order_status==="delivered")&&
+    (kind==="legacy"||(row.release_at!==null&&row.release_at<=Math.floor(Date.now()/1000)))
   });
  }
  return orders;
@@ -62,10 +67,12 @@ export async function downloadPurchasedFile(env:Env,customerId:string,verifiedEm
  const buyerHash=await emailHash(verifiedEmail,env.BUYER_HASH_KEY);
  const query=kind==="bundle"
   ? `SELECT d.personalized_key FROM bundle_deliveries d JOIN orders o ON o.id=d.order_id
+     JOIN bundle_release_schedule rs ON rs.file_id=d.order_item_file_id
      LEFT JOIN customer_order_links owner ON owner.order_id=o.id
      WHERE d.id=? AND (owner.customer_id=? OR (owner.order_id IS NULL AND o.buyer_email_hash=?))
      AND o.status IN ('paid','delivered')
-     AND d.status IN ('ready','sent') AND d.personalized_key IS NOT NULL`
+     AND d.status IN ('ready','sent') AND d.personalized_key IS NOT NULL
+     AND rs.release_at<=CAST(strftime('%s','now') AS INTEGER)`
   : `SELECT d.personalized_key FROM deliveries d JOIN orders o ON o.id=d.order_id
      LEFT JOIN customer_order_links owner ON owner.order_id=o.id
      WHERE d.id=? AND (owner.customer_id=? OR (owner.order_id IS NULL AND o.buyer_email_hash=?))

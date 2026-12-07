@@ -33,10 +33,10 @@ export async function publishProduct(env:Env,id:string,adminEmail:string){
  if(!schema)return json({error:"Atualização do banco ainda não aplicada neste ambiente"},503);
  const product=await env.DB.prepare("SELECT status FROM products WHERE id=?").bind(id).first<{status:string}>();
  if(!product||product.status!=="draft")return json({error:"Produto não está em rascunho"},409);
- const files=await env.DB.prepare("SELECT original_key FROM product_files WHERE product_id=? ORDER BY position,created_at,id LIMIT 21")
+ const files=await env.DB.prepare("SELECT original_key FROM product_files WHERE product_id=? ORDER BY position,created_at,id")
   .bind(id).all<{original_key:string}>();
- if(!files.results.length||files.results.length>20)
-  return json({error:"Adicione de 1 a 20 PDFs antes de publicar"},409);
+ if(!files.results.length)
+  return json({error:"Adicione pelo menos um PDF antes de publicar"},409);
  for(const f of files.results)if(!await env.PDFS.head(f.original_key))
   return json({error:"Um PDF do produto está ausente do armazenamento privado"},409);
  const r=await env.DB.prepare("UPDATE products SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft' AND (SELECT COUNT(*) FROM product_files WHERE product_id=?)=?").bind(id,id,files.results.length).run();

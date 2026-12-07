@@ -53,17 +53,17 @@ export async function fulfillBundleOrder(env:Env,orderId:string):Promise<boolean
   .bind(orderId).run();
  if((claim.meta?.changes||0)!==1)return true;
  try{
-  const ready=await env.DB.prepare("SELECT d.id,f.title_snapshot FROM bundle_deliveries d JOIN order_item_files f ON f.id=d.order_item_file_id WHERE d.order_id=? AND d.status IN ('ready','sent') ORDER BY f.order_item_id,f.position")
-   .bind(orderId).all<{id:string;title_snapshot:string}>();
+  const ready=await env.DB.prepare("SELECT d.id,f.title_snapshot,rs.release_at FROM bundle_deliveries d JOIN order_item_files f ON f.id=d.order_item_file_id JOIN bundle_release_schedule rs ON rs.file_id=f.id WHERE d.order_id=? AND d.status IN ('ready','sent') AND rs.release_at IS NOT NULL ORDER BY f.order_item_id,f.position")
+   .bind(orderId).all<{id:string;title_snapshot:string;release_at:number}>();
   if(ready.results.length!==snapshots.results.length)throw Error("BUNDLE_INCOMPLETE");
   const links:string[]=[];
   for(const f of ready.results){
    const token=uuid()+uuid();
    await env.DB.prepare("INSERT INTO bundle_download_tokens(token_hash,delivery_id,expires_at,remaining_uses) VALUES(?,?,?,?)")
-    .bind(await sha256(token),f.id,now()+72*3600,5).run();
-   links.push(cleanLabel(f.title_snapshot)+"\n"+env.PUBLIC_BASE_URL+"/api/bundle-download/"+token);
+    .bind(await sha256(token),f.id,Math.max(now(),f.release_at)+72*3600,5).run();
+   links.push(cleanLabel(f.title_snapshot)+" — disponível a partir de "+new Date(f.release_at*1000).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})+" (Brasília)\n"+env.PUBLIC_BASE_URL+"/api/bundle-download/"+token);
   }
-  const message="Seus materiais personalizados atpconcursos estão prontos.\n\n"+links.join("\n\n")+"\n\nCada link expira em 72 horas e permite até 5 downloads.";
+  const message="Seus materiais personalizados ATP Concursos têm liberação programada. O combo completo fica disponível após 7 dias da confirmação do pagamento.\n\n"+links.join("\n\n")+"\n\nCada link permite até 5 downloads e expira 72 horas após a disponibilização ou o envio, o que ocorrer por último. Acesse também sua biblioteca: "+env.PUBLIC_BASE_URL+"/meus-materiais";
   const mail=await fetch("https://api.resend.com/emails",{
    method:"POST",headers:{"authorization":"Bearer "+env.RESEND_API_KEY,"content-type":"application/json","Idempotency-Key":"bundle-"+orderId},
    body:JSON.stringify({from:env.RESEND_FROM_EMAIL,to:[order.buyer_email],subject:"Seus PDFs atpconcursos estão prontos",text:message})
@@ -80,13 +80,13 @@ export async function fulfillBundleOrder(env:Env,orderId:string):Promise<boolean
 
 export async function getBundleDownload(env:Env,token:string){
  if(!tokenPattern.test(token))return plain("Link inválido",403);
- const rec=await env.DB.prepare("SELECT t.remaining_uses,t.expires_at,d.personalized_key,o.status FROM bundle_download_tokens t JOIN bundle_deliveries d ON d.id=t.delivery_id JOIN orders o ON o.id=d.order_id WHERE t.token_hash=? AND t.revoked_at IS NULL")
+ const rec=await env.DB.prepare("SELECT t.remaining_uses,t.expires_at,d.personalized_key,o.status FROM bundle_download_tokens t JOIN bundle_deliveries d ON d.id=t.delivery_id JOIN orders o ON o.id=d.order_id JOIN bundle_release_schedule rs ON rs.file_id=d.order_item_file_id WHERE t.token_hash=? AND t.revoked_at IS NULL AND d.status IN ('ready','sent') AND rs.release_at<=CAST(strftime('%s','now') AS INTEGER)")
  .bind(await sha256(token)).first<{remaining_uses:number;expires_at:number;personalized_key:string|null;status:string}>();
  if(!rec?.personalized_key||!["paid","delivered"].includes(rec.status)||rec.expires_at<now()||rec.remaining_uses<=0)
   return plain("Link inválido ou expirado",403);
  const file=await env.PDFS.get(rec.personalized_key);
  if(!file)return plain("Arquivo indisponível",503);
- const updated=await env.DB.prepare("UPDATE bundle_download_tokens SET remaining_uses=remaining_uses-1 WHERE token_hash=? AND revoked_at IS NULL AND expires_at>? AND remaining_uses>0")
+ const updated=await env.DB.prepare("UPDATE bundle_download_tokens SET remaining_uses=remaining_uses-1 WHERE token_hash=? AND revoked_at IS NULL AND expires_at>? AND remaining_uses>0 AND EXISTS(SELECT 1 FROM bundle_deliveries d JOIN orders o ON o.id=d.order_id JOIN bundle_release_schedule rs ON rs.file_id=d.order_item_file_id WHERE d.id=bundle_download_tokens.delivery_id AND o.status IN ('paid','delivered') AND d.status IN ('ready','sent') AND rs.release_at<=CAST(strftime('%s','now') AS INTEGER))")
   .bind(await sha256(token),now()).run();
  if((updated.meta?.changes||0)!==1)return plain("Limite de downloads atingido",403);
  return new Response(file.body,{headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=atpconcursos-personalizado.pdf","cache-control":"private, no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});

@@ -2,8 +2,6 @@ import { PDFDocument } from "pdf-lib";
 import { Env, json, uuid } from "./infra";
 
 export const MAX_PDF_BYTES=50*1024*1024;
-export const MAX_PRODUCT_FILES=20;
-export const MAX_PRODUCT_BYTES=300*1024*1024;
 
 export function safeFileTitle(value:string):string {
  const s=value.replace(/[<>:"/\\|?*\x00-\x1f]/g," ").replace(/\s+/g," ").trim();
@@ -22,7 +20,7 @@ export async function productFiles(env:Env,productId:string){
  if(!await schemaReady(env))return json({error:"Migração de banco pendente neste ambiente"},503);
  const files=await env.DB.prepare("SELECT id,title,page_count,size_bytes,position FROM product_files WHERE product_id=? ORDER BY position,created_at,id")
  .bind(productId).all();
- return json({files:files.results,maxFileBytes:MAX_PDF_BYTES,maxProductFiles:MAX_PRODUCT_FILES,maxProductBytes:MAX_PRODUCT_BYTES});
+ return json({files:files.results,maxFileBytes:MAX_PDF_BYTES});
 }
 
 /** Private streaming upload: never buffer 50MB requests in Workers memory. */
@@ -40,8 +38,6 @@ export async function appendProductPDF(req:Request,env:Env,productId:string){
  if(!product||product.status!=="draft")return json({error:"Produto inexistente ou não está em rascunho"},409);
  const existing=await env.DB.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(size_bytes),0) AS bytes FROM product_files WHERE product_id=?")
  .bind(productId).first<{n:number;bytes:number}>();
- if((existing?.n||0)>=MAX_PRODUCT_FILES)return json({error:"Limite de 20 PDFs por produto"},409);
- if((existing?.bytes||0)+length>MAX_PRODUCT_BYTES)return json({error:"Limite de 300 MB por produto"},413);
  const url=new URL(req.url);
  const title=safeFileTitle(url.searchParams.get("name")||"Material PDF");
  const id=uuid(),key="originals/"+productId+"/"+id+".pdf";

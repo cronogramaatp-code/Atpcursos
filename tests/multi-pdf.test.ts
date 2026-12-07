@@ -1,12 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
-import {appendProductPDF,productFiles,removeProductPDF,MAX_PDF_BYTES,MAX_PRODUCT_FILES,MAX_PRODUCT_BYTES,safeFileTitle,pdfEnvelopeOK} from "../src/product-files";
+import {appendProductPDF,productFiles,removeProductPDF,MAX_PDF_BYTES,safeFileTitle,pdfEnvelopeOK} from "../src/product-files";
 
 test("PDF bundle upload limits and sanitized labels",()=>{
  assert.equal(MAX_PDF_BYTES,50*1024*1024);
- assert.equal(MAX_PRODUCT_FILES,20);
- assert.equal(MAX_PRODUCT_BYTES,300*1024*1024);
  assert.equal(safeFileTitle('Simulado 01 / Gabarito<>.pdf'),"Simulado 01 Gabarito .pdf");
  assert.equal(pdfEnvelopeOK("%PDF-1.7 abc","abc%%EOF\n"),true);
  assert.equal(pdfEnvelopeOK("notpdf","%%EOF"),false);

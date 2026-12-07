@@ -20,13 +20,13 @@ const secret="a".repeat(64);
 
 async function fixture(activated=true){
  const db=new DatabaseSync(":memory:");
- for(const name of ["0001_initial.sql","0002_courtesies_accounts.sql","0003_login_throttle.sql","0004_sale_alerts.sql","0005_multi_pdf_bundles.sql","0006_admin_pin.sql","0007_customer_order_ownership.sql"])
+ for(const name of ["0001_initial.sql","0002_courtesies_accounts.sql","0003_login_throttle.sql","0004_sale_alerts.sql","0005_multi_pdf_bundles.sql","0006_admin_pin.sql","0007_customer_order_ownership.sql","0010_progressive_pdf_release.sql"])
   db.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
  const origHash=await emailHash(oldEmail,shopKey);
  db.prepare("INSERT INTO customers(id,full_name,email,email_hash,password_digest) VALUES(?,?,?,?,?)").run(accountId,"Aluno",oldEmail,origHash,activated?"verified-pin-hash":null);
  db.prepare("INSERT INTO customer_sessions(token_hash,customer_id,expires_at) VALUES(?,?,?)").run(await secretHash(secret),accountId,2100000000);
  db.prepare("INSERT INTO products(id,slug,title,category,price_cents,status) VALUES(?,?,?,?,?,?)").run(productId,"material","Material","Apostilas",3700,"published");
- db.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,provider_order_nsu) VALUES(?,?,?,?,?,?,?,?)").run(orderId,"Aluno",oldEmail,origHash,"delivered",3700,3700,orderId);
+ db.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,provider_order_nsu,paid_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)").run(orderId,"Aluno",oldEmail,origHash,"delivered",3700,3700,orderId);
  db.prepare("INSERT INTO order_items(id,order_id,product_id,title_snapshot,price_snapshot_cents,original_key_snapshot) VALUES(?,?,?,?,?,?)").run(itemId,orderId,productId,"Material",3700,"originals/test.pdf");
  db.prepare("INSERT INTO order_item_files(id,order_item_id,title_snapshot,original_key_snapshot,position) VALUES(?,?,?,?,?)").run(fileId,itemId,"Apostila","originals/test.pdf",0);
  db.prepare("INSERT INTO bundle_deliveries(id,order_item_file_id,order_id,status,personalized_key) VALUES(?,?,?,?,?)").run(deliveryId,fileId,orderId,"sent","personalized-bundles/test.pdf");

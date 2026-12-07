@@ -16,7 +16,7 @@ const buyerKey="only-this-store-buyer-hash";
 
 async function fixture(){
  const db=new DatabaseSync(":memory:");
- for(const migration of ["0001_initial.sql","0002_courtesies_accounts.sql","0003_login_throttle.sql","0004_sale_alerts.sql","0005_multi_pdf_bundles.sql","0007_customer_order_ownership.sql"]){
+ for(const migration of ["0001_initial.sql","0002_courtesies_accounts.sql","0003_login_throttle.sql","0004_sale_alerts.sql","0005_multi_pdf_bundles.sql","0007_customer_order_ownership.sql","0010_progressive_pdf_release.sql"]){
    db.exec(readFileSync(new URL("../migrations/"+migration,import.meta.url),"utf8"));
  }
  db.prepare("INSERT INTO customers(id,full_name,email,email_hash) VALUES(?,?,?,?)").run(buyerId,"Comprador Teste",buyerEmail,await emailHash(buyerEmail,buyerKey));
@@ -29,7 +29,7 @@ async function fixture(){
   ["83333333-3333-4333-8333-333333333333",buyerEmail,"refunded","84444444-4444-4444-8444-444444444444","85555555-5555-4555-8555-555555555555","86666666-6666-4666-8666-666666666666"]
  ] as const;
  for(const [order,email,status,item,file,delivery] of orders){
-  db.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,provider_order_nsu) VALUES(?,?,?,?,?,?,?,?)")
+  db.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,provider_order_nsu,paid_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)")
     .run(order,"Teste",email,await emailHash(email,buyerKey),status,3700,3700,order);
   db.prepare("INSERT INTO order_items(id,order_id,product_id,title_snapshot,price_snapshot_cents,original_key_snapshot) VALUES(?,?,?,?,?,?)")
     .run(item,order,productId,"Pacote de concurso",3700,"originals/test.pdf");
@@ -108,7 +108,7 @@ test("legacy single-file downloads require the same owner checks",async()=>{
   const item="94444444-4444-4444-8444-444444444444";
   const delivery="95555555-5555-4555-8555-555555555555";
   const hash=await emailHash(buyerEmail,buyerKey);
-  f.db.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,provider_order_nsu) VALUES(?,?,?,?,?,?,?,?)")
+  f.db.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,provider_order_nsu,paid_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)")
    .run(order,"Teste",buyerEmail,hash,"delivered",3700,3700,order);
   f.db.prepare("INSERT INTO order_items(id,order_id,product_id,title_snapshot,price_snapshot_cents,original_key_snapshot) VALUES(?,?,?,?,?,?)")
    .run(item,order,"11111111-1111-4111-8111-111111111111","Apostila legada",3700,"originals/legacy.pdf");

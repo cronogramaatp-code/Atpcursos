@@ -25,7 +25,7 @@ export async function getPublishedProduct(env:Env,slug:string){
  // Public metadata only: never return original_key, R2 paths or unpublished files.
  const files=await env.DB.prepare(`
  SELECT title,CASE WHEN page_count>0 THEN page_count ELSE NULL END AS page_count
- FROM product_files WHERE product_id=? ORDER BY position,created_at,id LIMIT 20
+ FROM product_files WHERE product_id=? ORDER BY position,created_at,id
  `).bind(product.id).all<{title:string;page_count:number|null}>();
  return json({product,files:files.results});
 }
