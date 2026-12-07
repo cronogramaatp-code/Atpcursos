@@ -186,6 +186,7 @@ export default {
    if(["invalid order","product invalid","cart size invalid","invalid completedOrders"].includes(m))
     return json({error:"Dados do pedido inválidos"},422);
    if(m==="too large")return json({error:"Requisição excede limite"},413);
+   if(m==="bad json"||err instanceof SyntaxError)return json({error:"Dados do pedido inválidos"},400);
    if(m==="hash secret unavailable")return json({error:"Configuração de pagamentos pendente"},503);
    return json({error:"Falha temporária"},500);
   }

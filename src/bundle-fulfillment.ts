@@ -1,6 +1,6 @@
 import { customerBase } from "./domain/public-store";
 import { Env, plain, now, sha256, uuid } from "./infra";
-import { personalize } from "./pdf-personalize";
+import { personalize, purchaseRef } from "./pdf-personalize";
 import { MAX_PDF_BYTES } from "./product-files";
 
 type Snapshot={id:string;title_snapshot:string;original_key_snapshot:string};
@@ -35,7 +35,7 @@ export async function fulfillBundleOrder(env:Env,orderId:string):Promise<boolean
    if(!raw||raw.size>MAX_PDF_BYTES)throw Error("PDF_UNAVAILABLE");
    const font=await env.ASSETS.fetch("https://assets.local/fonts/NotoSans-Regular.ttf");
    if(!font.ok)throw Error("WATERMARK_FONT_MISSING");
-   const marked=await personalize(await raw.arrayBuffer(),order.buyer_name,order.buyer_email,await font.arrayBuffer());
+   const marked=await personalize(await raw.arrayBuffer(),order.buyer_name,order.buyer_email,await font.arrayBuffer(),purchaseRef(orderId));
    const key="personalized-bundles/"+orderId+"/"+delivery.id+".pdf";
    await env.PDFS.put(key,marked,{httpMetadata:{contentType:"application/pdf"}});
    await env.DB.prepare("UPDATE bundle_deliveries SET status='ready',personalized_key=?,updated_at=CURRENT_TIMESTAMP,error_code=NULL WHERE id=?")

@@ -1,7 +1,7 @@
 import { customerBase } from "./domain/public-store";
-import { personalize } from "./pdf-personalize";
+import { personalize, purchaseRef } from "./pdf-personalize";
 import { fulfillBundleOrder } from "./bundle-fulfillment";
-export { personalize } from "./pdf-personalize";
+export { personalize, purchaseRef } from "./pdf-personalize";
 import { Env, plain, uuid, now, sha256 } from "./infra";
 
 export async function fulfillOrder(env:Env,id:string){
@@ -33,7 +33,7 @@ export async function fulfillOrder(env:Env,id:string){
    if(!fontAsset.ok)throw Error("WATERMARK_FONT_MISSING");
    const marked=await personalize(
     await raw.arrayBuffer(),order.buyer_name,order.buyer_email,
-    await fontAsset.arrayBuffer()
+    await fontAsset.arrayBuffer(),purchaseRef(id)
    );
    const key="personalized/"+id+"/"+item.id+".pdf";
    await env.PDFS.put(key,marked,{httpMetadata:{contentType:"application/pdf"}});
