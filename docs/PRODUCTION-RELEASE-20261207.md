@@ -42,6 +42,21 @@ Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
 `INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY` (segredo existente, não lido),
 `PUBLIC_BASE_URL`, `ENVIRONMENT=production`, `CHECKOUT_ENABLED=false`.
 
+## R5.6 — consolidação de repositórios e estado final
+
+- Portal: a branch `feat/pdf-store-integration-20261207` (que estava publicada) foi
+  promovida por **fast-forward** para `main`. Agora o `main` do portal contém exatamente o
+  que está em produção, incluindo gateway, testes e `wrangler.toml`.
+- Auditoria de integridade: árvores de trabalho limpas nos dois repositórios; deploy de
+  produção `d0d6ce27` = `main@61080ca` da loja; nenhum segredo em arquivo versionado;
+  backups do D1 presentes em `backups/`.
+- **Infraestrutura externa:** o GitHub Actions apresentou instabilidade nesta janela —
+  run `#126` (push em `main`, sha `1b44224`) terminou em `startup_failure` com 0 jobs e o
+  run `#127` (`workflow_dispatch` em `main`) permaneceu enfileirado. Não é código: o mesmo
+  sha `1b44224` passou nos dois jobs no PR `#125`, os runs `#122`–`#124` passaram, e todos
+  os checks equivalentes passam localmente. O deploy no Cloudflare Pages não depende do
+  Actions e seguiu normal.
+
 ## R5.5 — capas de produto
 
 Commits `1b44224` (loja), `88604fa` (allowlist) e `b2af5fa` (portal).
