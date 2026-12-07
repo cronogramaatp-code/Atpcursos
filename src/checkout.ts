@@ -2,12 +2,18 @@ import { customerBase } from "./domain/public-store";
 import { Env, json, uuid, readJSON, moneyOK, emailOK, emailHash, sha256, now, deliveryConfigReady } from "./infra";
 import { buildCheckoutRequest, buildPaymentCheckRequest } from "./domain/infinitepay-request";
 import { quotePrice } from "./domain/pricing";
+import { couponProblem, normalizeCouponCode, type CouponRow } from "./domain/coupon";
 import { fulfillOrder } from "./fulfillment";
 import { notifyConfirmedSale } from "./sale-alerts";
 import { isTrustedCheckoutUrl,verifiedPaymentAmount } from "./domain/infinitepay";
 type P={id:string;title:string;price_cents:number;original_key:string};
 const isUUID=(v:string)=>/^[a-f0-9-]{36}$/i.test(v);
-export async function quote(env:Env,email:string,ids:string[]){
+export async function loadCoupon(env:Env,code:string){
+ if(!code)return null;
+ return await env.DB.prepare("SELECT c.id,c.code,c.kind,c.value,c.min_cents,c.max_uses,c.active,(SELECT COUNT(*) FROM coupon_redemptions r WHERE r.coupon_id=c.id) AS uses,CASE WHEN c.expires_at IS NOT NULL AND c.expires_at<=datetime('now') THEN 1 ELSE 0 END AS expired,CASE WHEN c.starts_at IS NOT NULL AND c.starts_at>datetime('now') THEN 1 ELSE 0 END AS not_started FROM coupons c WHERE c.code=?")
+  .bind(code).first<CouponRow>();
+}
+export async function quote(env:Env,email:string,ids:string[],rawCoupon:unknown=""){
  if(!env.BUYER_HASH_KEY)throw Error("hash secret unavailable");
  if(!emailOK(email)||ids.length===0||ids.length>20||new Set(ids).size!==ids.length)throw Error("invalid order");
  const products:P[]=[];
@@ -18,10 +24,24 @@ export async function quote(env:Env,email:string,ids:string[]){
   if(!p||!moneyOK(p.price_cents)||!p.original_key)throw Error("invalid order");
   products.push(p);
  }
+ const fullCents=products.reduce((sum,p)=>sum+p.price_cents,0);
+ // Coupon is validated server-side against the catalogue price, never the client total.
+ let coupon:CouponRow|null=null;
+ const requested=typeof rawCoupon==="string"?rawCoupon.trim():"";
+ if(requested){
+  const code=normalizeCouponCode(requested);
+  if(!code)throw Error("coupon unavailable");
+  coupon=await loadCoupon(env,code);
+  const problem=couponProblem(coupon,fullCents);
+  if(problem==="minimum")throw Error("coupon minimum");
+  if(problem)throw Error("coupon unavailable");
+ }
  const hash=await emailHash(email,env.BUYER_HASH_KEY);
  const result=await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE buyer_email_hash=? AND status IN ('paid','delivered')")
   .bind(hash).first<{n:number}>();
- return {products,hash,pricing:quotePrice(products.map(p=>({id:p.id,priceCents:p.price_cents})),result?.n||0)};
+ const pricing=quotePrice(products.map(p=>({id:p.id,priceCents:p.price_cents})),result?.n||0,
+  coupon?{code:coupon.code,kind:coupon.kind,value:coupon.value}:null);
+ return {products,hash,pricing,coupon};
 }
 export async function createCheckout(req:Request,env:Env){
  if(env.CHECKOUT_ENABLED!=="true"||!(env.INFINITEPAY_API_KEY?.trim()||env.INFINITEPAY_HANDLE?.trim())||!deliveryConfigReady(env))return json({error:"Pagamento ou entrega digital ainda em configuração"},503);
@@ -31,7 +51,7 @@ export async function createCheckout(req:Request,env:Env){
  email=typeof d.email==="string"?d.email.trim().toLowerCase():"",
  ids=Array.isArray(d.productIds)&&d.productIds.every(x=>typeof x==="string")?d.productIds as string[]:[];
  if(name.length<2||name.length>120||/[<>\x00-\x1f]/.test(name)||!emailOK(email))return json({error:"Nome ou e-mail inválidos"},422);
- const {products,hash,pricing}=await quote(env,email,ids),orderId=uuid();
+ const {products,hash,pricing,coupon}=await quote(env,email,ids,d.coupon),orderId=uuid();
  // Read and validate all bundle files before inserting any order rows.
  const fileSets: {itemId:string;product:P}[]=[];
  for(const p of products){
@@ -43,8 +63,8 @@ export async function createCheckout(req:Request,env:Env){
  // D1 batch executes these statements as one transaction: a failure rolls back
  // the order and its immutable product-file snapshots before payment creation.
  const statements:D1PreparedStatement[]=[
-  env.DB.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,discount_cents,discount_rate,provider_order_nsu) VALUES(?,?,?,?,?,?,?,?,?,?)")
-   .bind(orderId,name,email,hash,"pending",pricing.totalCents,pricing.fullCents,pricing.discountCents,pricing.ratePercent,orderId)
+  env.DB.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,discount_cents,discount_rate,provider_order_nsu,coupon_code,coupon_discount_cents) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(orderId,name,email,hash,"pending",pricing.totalCents,pricing.fullCents,pricing.discountCents,pricing.ratePercent,orderId,pricing.couponCode,pricing.couponDiscountCents)
  ];
  for(const {itemId,product:p} of fileSets){
   statements.push(env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,title_snapshot,price_snapshot_cents,original_key_snapshot) VALUES(?,?,?,?,?,?)")
@@ -53,7 +73,14 @@ export async function createCheckout(req:Request,env:Env){
   statements.push(env.DB.prepare("INSERT INTO order_item_files(id,order_item_id,product_file_id,title_snapshot,original_key_snapshot,position) SELECT lower(hex(randomblob(16))),?,id,title,original_key,ROW_NUMBER() OVER(ORDER BY position,created_at,id)-1 FROM product_files WHERE product_id=?")
    .bind(itemId,p.id));
  }
- await env.DB.batch(statements); const origin=customerBase(env);
+ if(coupon&&pricing.couponDiscountCents>0)
+  statements.push(env.DB.prepare("INSERT INTO coupon_redemptions(coupon_id,order_id,discount_cents) VALUES(?,?,?)")
+   .bind(coupon.id,orderId,pricing.couponDiscountCents));
+ // O gatilho do banco recusa redencao de cupom esgotado/inativo: o lote inteiro volta atras,
+ // inclusive o pedido, antes de existir qualquer cobranca.
+ try{ await env.DB.batch(statements); }
+ catch(err){ if(/coupon/i.test(err instanceof Error?err.message:""))throw Error("coupon unavailable"); throw err; }
+ const origin=customerBase(env);
  const provider=buildCheckoutRequest({handle:env.INFINITEPAY_HANDLE,apiKey:env.INFINITEPAY_API_KEY},
   {id:orderId,totalCents:pricing.totalCents,name,email,origin},Date.now());
  const r=await fetch("https://api.checkout.infinitepay.io/links",{

@@ -82,4 +82,34 @@ try:
 except sqlite3.IntegrityError: pass
 db.executescript((root/"migrations"/"0009_payment_event_retries.sql").read_text(encoding="utf-8"))
 assert db.execute("SELECT attempts FROM payment_event_retries WHERE event_id='webhook-smoke'").fetchone()[0]==1
-print("PASS: migrations 0001-0010; webhook retries, immutable PDFs, ownership, bundle legacy, sessions and alerts")
+
+# 0011: estorno registrado pelo operador e cupom limitado pelo banco.
+order_columns={row[1] for row in db.execute("PRAGMA table_info(orders)")}
+for column in ("refunded_at","refund_note","coupon_code","coupon_discount_cents"):
+    assert column in order_columns, f"orders.{column} ausente"
+db.execute("UPDATE orders SET status='refunded',refunded_at=CURRENT_TIMESTAMP,refund_note='estorno confirmado' WHERE id=?",(order_id,))
+assert db.execute("SELECT status FROM orders WHERE id=?",(order_id,)).fetchone()[0]=="refunded"
+coupon_id="cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+db.execute("INSERT INTO coupons(id,code,kind,value,max_uses,active) VALUES(?,?,?,?,?,1)",(coupon_id,"SMOKE10","percent",10,1))
+db.execute("INSERT INTO coupon_redemptions(coupon_id,order_id,discount_cents) VALUES(?,?,?)",(coupon_id,order_id,120))
+assert db.execute("SELECT COUNT(*) FROM coupon_redemptions").fetchone()[0]==1
+# Cupom esgotado: o gatilho precisa abortar a segunda redencao.
+try:
+    other_order="aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+    db.execute("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,provider_order_nsu) VALUES(?,?,?,?,?,?,?,?)",
+     (other_order,"Outro","outro@example.org","hash-outro","pending",3700,3700,other_order))
+    db.execute("INSERT INTO coupon_redemptions(coupon_id,order_id,discount_cents) VALUES(?,?,?)",(coupon_id,other_order,120))
+    raise AssertionError("cupom esgotado foi aceito")
+except sqlite3.IntegrityError: pass
+# Redencao e imutavel.
+try:
+    db.execute("UPDATE coupon_redemptions SET discount_cents=1 WHERE coupon_id=?",(coupon_id,))
+    raise AssertionError("redencao de cupom foi alterada")
+except sqlite3.IntegrityError: pass
+# Codigo de cupom e unico.
+try:
+    db.execute("INSERT INTO coupons(id,code,kind,value) VALUES(?,?,?,?)",("dddddddd-dddd-4ddd-8ddd-dddddddddddd","SMOKE10","fixed",100))
+    raise AssertionError("codigo de cupom duplicado foi aceito")
+except sqlite3.IntegrityError: pass
+print("PASS: migrations 0001-0011; webhook retries, immutable PDFs, ownership, bundle legacy, sessions, alerts, estornos e cupons")
+

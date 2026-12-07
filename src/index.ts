@@ -11,6 +11,7 @@ import { listPublishedProducts,getPublishedProduct } from "./catalog";
 import { pageOffset } from "./domain/pagination";
 import { appendProductPDF,productFiles,removeProductPDF } from "./product-files";
 import { overview,adminProducts,publishProduct,presence } from "./admin";
+import { listOrders,refundOrder,adminCoupons,setCouponActive } from "./admin-orders";
 import { adminCustomersPage, confirmPage, customerMaterialsPage } from "./admin-customers-ui";
 import { listCustomers,createCustomer,grantCourtesy,getCourtesies,resendCourtesy,revokeCourtesy,changeEmailRequest,passwordResetRequest,selfServicePINReset } from "./customer-admin";
 import { applyAction,courtesyDownload,courtesySessionDownload,login,logout,myAccount,purchaseFileDownload } from "./customer-public";
@@ -80,7 +81,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContext):Promise<Response>
  if(p==="/api/quote"&&method==="POST"){
   const d=await readJSON(req),email=typeof d.email==="string"?d.email.trim().toLowerCase():"";
   const ids=Array.isArray(d.productIds)&&d.productIds.every(x=>typeof x==="string")?d.productIds as string[]:[];
-  const data=await quote(env,email,ids);return json(data.pricing);
+  const data=await quote(env,email,ids,d.coupon);return json(data.pricing);
  }
  if(p==="/api/checkout"&&method==="POST"){
   if(env.ENVIRONMENT!=="production")return json({error:"Checkout real bloqueado no ambiente de homologação"},503);
@@ -100,6 +101,14 @@ async function route(req:Request,env:Env,ctx:ExecutionContext):Promise<Response>
  if(df&&method==="DELETE")return removeProductPDF(env,df[1],df[2]);
  const pub=p.match(/^\/api\/admin\/products\/([a-f0-9-]{36})\/publish$/i);
  if(pub&&method==="POST")return publishProduct(env,pub[1],adminEmail||"");
+
+ // Orders, refunds and coupons: operator actions, always behind Access + PIN.
+ if(p==="/api/admin/orders"&&method==="GET")return listOrders(env,pageOffset(url.searchParams.get("offset")));
+ const refund=p.match(/^\/api\/admin\/orders\/([a-f0-9-]{36})\/refund$/i);
+ if(refund&&method==="POST")return refundOrder(req,env,adminEmail!,refund[1]);
+ if(p==="/api/admin/coupons"&&(method==="GET"||method==="POST"))return adminCoupons(req,env,adminEmail!);
+ const couponState=p.match(/^\/api\/admin\/coupons\/([a-f0-9-]{36})\/(activate|deactivate)$/i);
+ if(couponState&&method==="POST")return setCouponActive(env,adminEmail!,couponState[1],couponState[2].toLowerCase()==="activate");
 
  // Courtesy, optional student accounts and administrative identity changes.
  if(p==="/api/admin/customers"&&method==="GET")return listCustomers(env,url.searchParams.get("q")||"");
@@ -188,6 +197,8 @@ export default {
    if(m==="too large")return json({error:"Requisição excede limite"},413);
    if(m==="bad json"||err instanceof SyntaxError)return json({error:"Dados do pedido inválidos"},400);
    if(m==="hash secret unavailable")return json({error:"Configuração de pagamentos pendente"},503);
+   if(m==="coupon unavailable")return json({error:"Cupom indisponível ou expirado"},409);
+   if(m==="coupon minimum")return json({error:"O cupom exige um valor mínimo de compra"},422);
    return json({error:"Falha temporária"},500);
   }
  },
