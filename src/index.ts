@@ -7,6 +7,7 @@ import { quote,createCheckout,receiveWebhook,reconcile } from "./checkout";
 import { getDownload } from "./fulfillment";
 import { getBundleDownload } from "./bundle-fulfillment";
 import { listPublishedProducts,getPublishedProduct } from "./catalog";
+import { pageOffset } from "./domain/pagination";
 import { appendProductPDF,productFiles,removeProductPDF } from "./product-files";
 import { overview,adminProducts,publishProduct,presence } from "./admin";
 import { adminCustomersPage, confirmPage, customerMaterialsPage } from "./admin-customers-ui";
@@ -62,10 +63,10 @@ async function route(req:Request,env:Env,ctx:ExecutionContext):Promise<Response>
  if(p==="/adm/alunos"&&method==="GET")return html(adminCustomersPage(),req);
  if(["POST","PUT","PATCH","DELETE"].includes(method)&&p!=="/api/webhooks/infinitepay"&&!originOK(req))
   return json({error:"Origem não permitida"},403);
- if(p==="/api/products"&&method==="GET")return listPublishedProducts(env);
+ if(p==="/api/products"&&method==="GET")return listPublishedProducts(env,pageOffset(url.searchParams.get("offset")),url.searchParams.get("q")||"",url.searchParams.get("category")||"");
  if(p.startsWith("/api/products/")&&method==="GET"){
   const slug=decodeURIComponent(p.slice("/api/products/".length));
-  return getPublishedProduct(env,slug);
+  return getPublishedProduct(env,slug,pageOffset(url.searchParams.get("file_offset")));
  } if(p==="/api/recommendations"&&method==="GET"){
   const id=url.searchParams.get("product")||"";
   const product=await env.DB.prepare("SELECT contest,discipline FROM products WHERE id=? AND status='published'")
@@ -93,7 +94,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContext):Promise<Response>
  const up=p.match(/^\/api\/admin\/products\/([a-f0-9-]{36})\/upload$/i);
  if(up&&method==="PUT")return appendProductPDF(req,env,up[1]);
  const pf=p.match(/^\/api\/admin\/products\/([a-f0-9-]{36})\/files$/i);
- if(pf&&method==="GET")return productFiles(env,pf[1]);
+ if(pf&&method==="GET")return productFiles(env,pf[1],pageOffset(url.searchParams.get("offset")));
  const df=p.match(/^\/api\/admin\/products\/([a-f0-9-]{36})\/files\/([a-f0-9-]{36})$/i);
  if(df&&method==="DELETE")return removeProductPDF(env,df[1],df[2]);
  const pub=p.match(/^\/api\/admin\/products\/([a-f0-9-]{36})\/publish$/i);

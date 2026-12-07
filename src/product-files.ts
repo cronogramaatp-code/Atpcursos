@@ -1,5 +1,6 @@
 import { PDFDocument } from "pdf-lib";
 import { Env, json, uuid } from "./infra";
+import { PAGE_SIZE,pageOf,pageOffset } from "./domain/pagination";
 
 export const MAX_PDF_BYTES=50*1024*1024;
 
@@ -16,11 +17,13 @@ async function schemaReady(env:Env):Promise<boolean>{
 }
 
 
-export async function productFiles(env:Env,productId:string){
+export async function productFiles(env:Env,productId:string,offset=0){
+ offset=pageOffset(offset);
  if(!await schemaReady(env))return json({error:"Migração de banco pendente neste ambiente"},503);
- const files=await env.DB.prepare("SELECT id,title,page_count,size_bytes,position FROM product_files WHERE product_id=? ORDER BY position,created_at,id")
- .bind(productId).all();
- return json({files:files.results,maxFileBytes:MAX_PDF_BYTES});
+ const files=await env.DB.prepare("SELECT id,title,page_count,size_bytes,position FROM product_files WHERE product_id=? ORDER BY position,created_at,id LIMIT ? OFFSET ?")
+ .bind(productId,PAGE_SIZE+1,offset).all();
+ const page=pageOf(files.results,offset);
+ return json({files:page.rows,nextOffset:page.nextOffset,maxFileBytes:MAX_PDF_BYTES});
 }
 
 /** Private streaming upload: never buffer 50MB requests in Workers memory. */

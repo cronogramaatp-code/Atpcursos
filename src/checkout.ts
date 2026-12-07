@@ -1,4 +1,4 @@
-import { Env, json, uuid, readJSON, moneyOK, emailOK, emailHash, sha256, now } from "./infra";
+import { Env, json, uuid, readJSON, moneyOK, emailOK, emailHash, sha256, now, deliveryConfigReady } from "./infra";
 import { buildCheckoutRequest, buildPaymentCheckRequest } from "./domain/infinitepay-request";
 import { quotePrice } from "./domain/pricing";
 import { fulfillOrder } from "./fulfillment";
@@ -23,7 +23,9 @@ export async function quote(env:Env,email:string,ids:string[]){
  return {products,hash,pricing:quotePrice(products.map(p=>({id:p.id,priceCents:p.price_cents})),result?.n||0)};
 }
 export async function createCheckout(req:Request,env:Env){
- if(env.CHECKOUT_ENABLED!=="true"||!(env.INFINITEPAY_API_KEY?.trim()||env.INFINITEPAY_HANDLE?.trim())||!env.BUYER_HASH_KEY)return json({error:"Pagamento ainda em configuração"},503);
+ if(env.CHECKOUT_ENABLED!=="true"||!(env.INFINITEPAY_API_KEY?.trim()||env.INFINITEPAY_HANDLE?.trim())||!deliveryConfigReady(env))return json({error:"Pagamento ou entrega digital ainda em configuração"},503);
+ const required=await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('bundle_release_schedule','admin_pin_accounts','customer_order_links','payment_event_retries') AND type IN ('table','view')").first<{n:number}>();
+ if(required?.n!==4)return json({error:"Atualização da biblioteca pendente; compra indisponível"},503);
  const d=await readJSON(req),name=typeof d.name==="string"?d.name.trim():"",
  email=typeof d.email==="string"?d.email.trim().toLowerCase():"",
  ids=Array.isArray(d.productIds)&&d.productIds.every(x=>typeof x==="string")?d.productIds as string[]:[];

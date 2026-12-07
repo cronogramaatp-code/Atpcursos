@@ -5,6 +5,12 @@ export interface Env {
  PUBLIC_BASE_URL?: string; BUYER_HASH_KEY?: string; PIN_PEPPER?: string; CHECKOUT_ENABLED?: string;
  ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string; ADMIN_ALLOWED_EMAILS?: string;
 }
+export function deliveryConfigReady(env:Env):boolean {
+ if(!env.BUYER_HASH_KEY||env.BUYER_HASH_KEY.length<32||!env.PIN_PEPPER||env.PIN_PEPPER.length<32||
+    !env.RESEND_API_KEY?.trim()||!env.RESEND_FROM_EMAIL?.trim()||!env.PUBLIC_BASE_URL||!env.DB||!env.PDFS)return false;
+ try { const u=new URL(env.PUBLIC_BASE_URL);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&u.pathname==="/"&&!u.search&&!u.hash; }
+ catch { return false; }
+}
 export const uuid=()=>crypto.randomUUID();
 export const now=()=>Math.floor(Date.now()/1000);
 export const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"private, no-store","x-content-type-options":"nosniff"}});

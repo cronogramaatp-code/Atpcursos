@@ -31,7 +31,7 @@ $('#give').onsubmit=async e=>{e.preventDefault();if(!current)return;const f=new 
 $('#changeEmail').onsubmit=async e=>{e.preventDefault();if(current)await act('/api/admin/customers/'+current+'/email-change',{newEmail:new FormData(e.target).get('newEmail')})};
 $('#sendReset').onclick=async()=>{if(current)await act('/api/admin/customers/'+current+'/reset-password',{})};
 $('#refresh').onclick=list;
-req('/api/admin/products').then(d=>{$('#productId').innerHTML=(d.products||[]).filter(p=>p.status==='published').map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.title)+'</option>').join('')}).catch(()=>{});
+(async()=>{let offset=0,products=[];do{const d=await req('/api/admin/products?offset='+offset);products=products.concat(d.products||[]);const next=d.nextOffset??null;if(next!==null&&next<=offset)throw Error('Paginação inválida');offset=next}while(offset!==null);$('#productId').innerHTML=products.filter(p=>p.status==='published').map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.title)+'</option>').join('')})().catch(()=>{});
 list();
 </script>`,"Admin · Alunos",true);
 }

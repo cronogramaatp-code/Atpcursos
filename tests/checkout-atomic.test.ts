@@ -1,19 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { readFileSync,readdirSync } from "node:fs";
 import { createCheckout } from "../src/checkout";
 
 const productId="11111111-1111-4111-8111-111111111111";
 function setup(fileCount=8, breakInsert=false){
  const sqlite=new DatabaseSync(":memory:");
- sqlite.exec(readFileSync(new URL("../migrations/0001_initial.sql",import.meta.url),"utf8"));
- sqlite.exec(readFileSync(new URL("../migrations/0005_multi_pdf_bundles.sql",import.meta.url),"utf8"));
+ for(const file of readdirSync("migrations").filter(x=>x.endsWith(".sql")).sort())sqlite.exec(readFileSync("migrations/"+file,"utf8"));
  sqlite.prepare("INSERT INTO products(id,slug,title,category,price_cents,status) VALUES(?,?,?,?,?,?)")
- .run(productId,"combo-8","Combo de oito arquivos","Combos",3700,"published");
+ .run(productId,"combo-8","Combo de oito arquivos","Combos",3700,"draft");
  for(let i=0;i<fileCount;i++)
   sqlite.prepare("INSERT INTO product_files(id,product_id,title,original_key,position) VALUES(?,?,?,?,?)")
    .run(String(i),productId,"Arquivo "+i,"originals/"+i+".pdf",i);
+ if(fileCount>0)sqlite.prepare("UPDATE products SET status='published' WHERE id=?").run(productId);
  if(breakInsert)sqlite.exec("CREATE TRIGGER block_file BEFORE INSERT ON order_item_files BEGIN SELECT RAISE(ABORT,'forced test failure'); END;");
  let batches=0;
  function prepare(sql:string){
@@ -36,7 +36,7 @@ function setup(fileCount=8, breakInsert=false){
     catch(e){sqlite.exec("ROLLBACK");throw e;}
    }
   },
-  CHECKOUT_ENABLED:"true",INFINITEPAY_HANDLE:"test-shop",BUYER_HASH_KEY:"test-shop-only-buyer-hmac",
+  CHECKOUT_ENABLED:"true",INFINITEPAY_HANDLE:"test-shop",BUYER_HASH_KEY:"test-shop-only-buyer-hmac".repeat(2),PIN_PEPPER:"test-pin-pepper".repeat(4),RESEND_API_KEY:"fake-local-test-only",RESEND_FROM_EMAIL:"no-reply@example.test",PDFS:{},
   PUBLIC_BASE_URL:"https://atpconcursos.example",ENVIRONMENT:"production"
  };
  const request=()=>new Request("https://atpconcursos.example/api/checkout",{
@@ -101,4 +101,15 @@ test("checkout snapshots a 120-file bundle in one transaction and generates one 
   assert.equal(calls,1);
   assert.equal((sqlite.prepare("SELECT MAX(position) AS n FROM order_item_files").get() as any).n,119);
  }finally{globalThis.fetch=original;sqlite.close();}
+});
+
+test("checkout cannot charge when delivery credentials or schema are missing",async()=>{
+ const x=setup(2);const original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;throw Error("unexpected provider call")};
+ try{
+  const resend=x.env.RESEND_API_KEY;delete x.env.RESEND_API_KEY;
+  assert.equal((await createCheckout(x.request(),x.env)).status,503);
+  x.env.RESEND_API_KEY=resend;x.sqlite.exec("DROP VIEW bundle_release_schedule");
+  assert.equal((await createCheckout(x.request(),x.env)).status,503);
+  assert.equal(calls,0);assert.equal(x.count("orders"),0);
+ }finally{globalThis.fetch=original;x.sqlite.close();}
 });

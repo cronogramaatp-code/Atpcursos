@@ -1,5 +1,6 @@
 import { Env,json,readJSON,moneyOK,uuid,sha256,now } from "./infra";
 import { summarizeOrders } from "./domain/metrics";
+import { PAGE_SIZE,pageOf,pageOffset } from "./domain/pagination";
 export async function overview(env:Env){
  const paid=await env.DB.prepare("SELECT status,total_cents,discount_cents,created_at,paid_at FROM orders ORDER BY created_at DESC LIMIT 10000").all<{
   status:string;total_cents:number;discount_cents:number;created_at:string;paid_at:string|null
@@ -14,10 +15,12 @@ export async function adminProducts(req:Request,env:Env){
  if(req.method==="GET"){
   const schema=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='product_files'").first();
   const q=schema
-   ?"SELECT id,slug,title,category,price_cents,status,(SELECT CASE WHEN COUNT(*)>0 AND SUM(CASE WHEN f.page_count>0 THEN 1 ELSE 0 END)=COUNT(*) THEN SUM(f.page_count) ELSE NULL END FROM product_files f WHERE f.product_id=products.id) AS page_count,(SELECT COUNT(*) FROM product_files f WHERE f.product_id=products.id) AS file_count FROM products ORDER BY created_at DESC LIMIT 100"
-   :"SELECT id,slug,title,category,price_cents,status,page_count,CASE WHEN original_key IS NULL THEN 0 ELSE 1 END AS file_count FROM products ORDER BY created_at DESC LIMIT 100";
-  const r=await env.DB.prepare(q).all();
-  return json({products:r.results,multiPdfReady:!!schema});
+   ?"SELECT id,slug,title,category,price_cents,status,(SELECT CASE WHEN COUNT(*)>0 AND SUM(CASE WHEN f.page_count>0 THEN 1 ELSE 0 END)=COUNT(*) THEN SUM(f.page_count) ELSE NULL END FROM product_files f WHERE f.product_id=products.id) AS page_count,(SELECT COUNT(*) FROM product_files f WHERE f.product_id=products.id) AS file_count FROM products ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?"
+   :"SELECT id,slug,title,category,price_cents,status,page_count,CASE WHEN original_key IS NULL THEN 0 ELSE 1 END AS file_count FROM products ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?";
+  const offset=pageOffset(new URL(req.url).searchParams.get("offset"));
+  const r=await env.DB.prepare(q).bind(PAGE_SIZE+1,offset).all();
+  const page=pageOf(r.results,offset);
+  return json({products:page.rows,nextOffset:page.nextOffset,multiPdfReady:!!schema});
  }
  const d=await readJSON(req);
  const title=clean(d.title,141),category=clean(d.category,30),price=d.priceCents;
