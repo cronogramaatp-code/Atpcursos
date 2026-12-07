@@ -49,6 +49,8 @@ input,textarea,select{font:inherit;color:var(--ink);padding:12px 14px;border-rad
 .muted{color:var(--muted)}.price{font-size:1.5rem;font-weight:850;color:var(--night)}
 .product-layout{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(310px,.85fr);gap:22px;margin-top:22px}
 .product-layout .thumb{min-height:270px;margin-bottom:18px;background:linear-gradient(145deg,#201915,#8f4a22);font-size:2.4rem}
+.thumb{position:relative;overflow:hidden}
+.thumb-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;z-index:2;display:block}
 .product-layout .card h1{font-size:clamp(2rem,4vw,3rem)}
 .formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px}
 form{display:grid;gap:10px}#buy{margin-top:10px}#quote{border-radius:12px;background:#f6e8d0;padding:14px 18px}#msg:empty{display:none}
