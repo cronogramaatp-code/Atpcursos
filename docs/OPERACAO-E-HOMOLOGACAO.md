@@ -35,10 +35,27 @@ Depois de gravar um segredo, é necessário **um novo deployment** para que ele 
 
 ### 2.2 PIN administrativo
 
-1. Acessar `https://atpcursos.cronogramaatp.com.br/adm` com a conta autorizada no
-   Cloudflare Access.
-2. O painel envia um link de ativação por e-mail (válido por 15 minutos).
-3. Cadastrar o PIN de 8 dígitos. O PIN é derivado com `PIN_PEPPER` e nunca armazenado.
+A conta de PIN do primeiro administrador **já está provisionada** para o e-mail
+`thayna25nunes@gmail.com` (o mesmo que está em `ADMIN_ALLOWED_EMAILS`). O PIN é o definido
+pelo proprietário e não é registrado neste repositório.
+
+Para entrar:
+
+1. Abrir `https://atpcursos.cronogramaatp.com.br/adm`.
+2. Autenticar no **Cloudflare Access** com esse e-mail.
+3. Informar o PIN de 8 dígitos na tela "Confirmar PIN do administrador".
+4. A sessão do PIN dura 30 minutos; o PIN em si é permanente.
+
+O provisionamento usou a própria derivação do sistema (`HMAC-SHA256` do e-mail com
+`PIN_PEPPER` para a identidade e `PBKDF2-SHA256` com 310.000 iterações sobre
+`HMAC(PIN_PEPPER, "atpconcursos-pin-v1:"+PIN)` para o digest). Por isso `PIN_PEPPER` foi
+rotacionado nesta operação — não havia nenhuma conta de PIN nem cliente cadastrado, então
+nada foi invalidado.
+
+Para trocar o PIN pelo caminho normal (e-mail), basta usar o botão
+"Esqueci meu PIN — enviar link de redefinição" na mesma tela: o Resend já está ativo.
+Para outro e-mail administrador, o fluxo é o mesmo botão com o login correspondente no
+Access.
 
 ### 2.3 Reconciliador
 
