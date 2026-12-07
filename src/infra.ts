@@ -15,11 +15,41 @@ export const uuid=()=>crypto.randomUUID();
 export const now=()=>Math.floor(Date.now()/1000);
 export const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
 export const plain=(s:string,status=200)=>new Response(s,{status,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+/** Páginas que nunca devem ser indexadas, em qualquer origem. */
+const PRIVATE_PAGE_SUFFIXES=["/meus-materiais","/confirmar","/adm","/adm/produtos","/adm/alunos"];
+/**
+ * Cabecalhos de seguranca aplicados a toda resposta da loja. O portal ja aplica politica
+ * equivalente nas rotas /pdfs; aqui a origem tecnica da loja tambem passa a responder.
+ */
+export function applySecurityHeaders(response:Response,contentType:string):Response{
+ const h=new Headers(response.headers);
+ if(!h.has("x-content-type-options"))h.set("x-content-type-options","nosniff");
+ if(!h.has("x-frame-options"))h.set("x-frame-options","DENY");
+ if(!h.has("referrer-policy"))h.set("referrer-policy","no-referrer");
+ if(!h.has("permissions-policy"))h.set("permissions-policy","camera=(), microphone=(), geolocation=()");
+ if(!h.has("strict-transport-security"))h.set("strict-transport-security","max-age=31536000; includeSubDomains");
+ if(!h.has("cross-origin-opener-policy"))h.set("cross-origin-opener-policy","same-origin");
+ if(!h.has("x-permitted-cross-domain-policies"))h.set("x-permitted-cross-domain-policies","none");
+ if(contentType.includes("text/html")&&!h.has("content-security-policy"))
+  h.set("content-security-policy","default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers:h});
+}
 export const html=(s:string,req?:Request)=>{
  const url=req?new URL(req.url):null;
  const body=s.replaceAll("__ORIGIN__",url?.origin||"").replaceAll("__PAGE_URL__",url?url.origin+url.pathname:"");
- return new Response(body,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","x-frame-options":"DENY",...(url && url.hostname !== "atpcursos.cronogramaatp.com.br" ? {"x-robots-tag":"noindex, nofollow"} : {})}});
+ const isPrivate=!!url&&PRIVATE_PAGE_SUFFIXES.some(suffix=>url.pathname===suffix||url.pathname.endsWith(suffix));
+ const foreign=!!url&&url.hostname!=="atpcursos.cronogramaatp.com.br";
+ const headers:Record<string,string>={"content-type":"text/html; charset=utf-8","cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","x-frame-options":"DENY"};
+ if(foreign||isPrivate)headers["x-robots-tag"]="noindex, nofollow";
+ return new Response(body,{headers});
 };
+/**
+ * Caminho publico da loja quando montada no portal: o medidor de host e o prefixo /pdfs,
+ * nao o hostname tecnico. A decisao de indexacao segue as mesmas regras de html().
+ */
+export function publicPathname(raw:string):string{
+ try{return new URL(raw).pathname}catch{return ""}
+}
 export const moneyOK=(n:unknown):n is number=>Number.isSafeInteger(n)&&Number(n)>=100&&Number(n)<=20_000_000;
 export const emailOK=(e:string)=>e.length>=5&&e.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 export function originOK(req:Request){const origin=req.headers.get("origin");return !origin||origin===new URL(req.url).origin;}

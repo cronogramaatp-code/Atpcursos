@@ -1,4 +1,4 @@
-import { Env, json,plain,html,readJSON,adminIdentity,originOK } from "./infra";
+import { Env, json,plain,html,readJSON,adminIdentity,originOK,applySecurityHeaders } from "./infra";
 import { PORTAL_STORE_BASE,STORE_PREFIX,publicStoreRoute,prefixTemplate } from "./domain/public-store";
 import { seoRobots, seoSitemap } from "./seo";
 import { storefront,productPage,myMaterials,adminPage,adminImport } from "./ui";
@@ -187,20 +187,23 @@ async function publicMount(req:Request,env:Env,ctx:ExecutionContext){
 }
 export default {
  async fetch(req:Request,env:Env,ctx:ExecutionContext){
+  let response:Response;
   try{const path=new URL(req.url).pathname;
-   return path===STORE_PREFIX||path.startsWith(STORE_PREFIX+"/")?await publicMount(req,env,ctx):await route(req,env,ctx);
+   response=path===STORE_PREFIX||path.startsWith(STORE_PREFIX+"/")?await publicMount(req,env,ctx):await route(req,env,ctx);
   }
   catch(err){
    const m=err instanceof Error?err.message:"unknown";
    if(["invalid order","product invalid","cart size invalid","invalid completedOrders"].includes(m))
-    return json({error:"Dados do pedido inválidos"},422);
-   if(m==="too large")return json({error:"Requisição excede limite"},413);
-   if(m==="bad json"||err instanceof SyntaxError)return json({error:"Dados do pedido inválidos"},400);
-   if(m==="hash secret unavailable")return json({error:"Configuração de pagamentos pendente"},503);
-   if(m==="coupon unavailable")return json({error:"Cupom indisponível ou expirado"},409);
-   if(m==="coupon minimum")return json({error:"O cupom exige um valor mínimo de compra"},422);
-   return json({error:"Falha temporária"},500);
+    response=json({error:"Dados do pedido inválidos"},422);
+   else if(m==="too large")response=json({error:"Requisição excede limite"},413);
+   else if(m==="bad json"||err instanceof SyntaxError)response=json({error:"Dados do pedido inválidos"},400);
+   else if(m==="hash secret unavailable")response=json({error:"Configuração de pagamentos pendente"},503);
+   else if(m==="coupon unavailable")response=json({error:"Cupom indisponível ou expirado"},409);
+   else if(m==="coupon minimum")response=json({error:"O cupom exige um valor mínimo de compra"},422);
+   else response=json({error:"Falha temporária"},500);
   }
+  // Cabeçalhos de segurança também nas respostas de erro: nenhuma rota fica sem eles.
+  return applySecurityHeaders(response,response.headers.get("content-type")||"");
  },
  async scheduled(_event:ScheduledEvent,env:Env,_ctx:ExecutionContext){
   if(!env.DB)return;
