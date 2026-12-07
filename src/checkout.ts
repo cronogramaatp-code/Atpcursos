@@ -1,4 +1,5 @@
 import { Env, json, uuid, readJSON, moneyOK, emailOK, emailHash, sha256, now } from "./infra";
+import { buildCheckoutRequest, buildPaymentCheckRequest } from "./domain/infinitepay-request";
 import { quotePrice } from "./domain/pricing";
 import { fulfillOrder } from "./fulfillment";
 import { notifyConfirmedSale } from "./sale-alerts";
@@ -22,7 +23,7 @@ export async function quote(env:Env,email:string,ids:string[]){
  return {products,hash,pricing:quotePrice(products.map(p=>({id:p.id,priceCents:p.price_cents})),result?.n||0)};
 }
 export async function createCheckout(req:Request,env:Env){
- if(env.CHECKOUT_ENABLED!=="true"||!env.INFINITEPAY_HANDLE||!env.BUYER_HASH_KEY)return json({error:"Pagamento ainda em configuração"},503);
+ if(env.CHECKOUT_ENABLED!=="true"||!(env.INFINITEPAY_API_KEY?.trim()||env.INFINITEPAY_HANDLE?.trim())||!env.BUYER_HASH_KEY)return json({error:"Pagamento ainda em configuração"},503);
  const d=await readJSON(req),name=typeof d.name==="string"?d.name.trim():"",
  email=typeof d.email==="string"?d.email.trim().toLowerCase():"",
  ids=Array.isArray(d.productIds)&&d.productIds.every(x=>typeof x==="string")?d.productIds as string[]:[];
@@ -51,12 +52,10 @@ export async function createCheckout(req:Request,env:Env){
   ));
  }
  await env.DB.batch(statements); const origin=env.PUBLIC_BASE_URL||new URL(req.url).origin;
+ const provider=buildCheckoutRequest({handle:env.INFINITEPAY_HANDLE,apiKey:env.INFINITEPAY_API_KEY},
+  {id:orderId,totalCents:pricing.totalCents,name,email,origin},Date.now());
  const r=await fetch("https://api.checkout.infinitepay.io/links",{
-  method:"POST",headers:{"content-type":"application/json"},
-  body:JSON.stringify({handle:env.INFINITEPAY_HANDLE,order_nsu:orderId,
-   redirect_url:origin+"/meus-materiais",webhook_url:origin+"/api/webhooks/infinitepay",
-   items:[{quantity:1,price:pricing.totalCents,description:"Pedido digital atpconcursos "+orderId.slice(0,8)}],
-   customer:{name,email}})});
+  method:"POST",headers:provider.headers,body:JSON.stringify(provider.body)});
  const res=await r.json() as {url?:string;link?:string;checkout_url?:string};
  const checkoutUrl=res.url||res.link||res.checkout_url||"";
  const valid=isTrustedCheckoutUrl(checkoutUrl);
@@ -67,15 +66,15 @@ export async function createCheckout(req:Request,env:Env){
  return json({orderId,checkoutUrl,pricing});
 }
 export async function confirmPayment(env:Env,id:string,transaction:string,slug:string){
- if(!env.INFINITEPAY_HANDLE||!isUUID(id)||transaction.length<4||slug.length<2)return false;
+ if(!(env.INFINITEPAY_API_KEY?.trim()||env.INFINITEPAY_HANDLE?.trim())||!isUUID(id)||transaction.length<4||slug.length<2)return false;
  const order=await env.DB.prepare("SELECT total_cents,status FROM orders WHERE id=?").bind(id)
   .first<{total_cents:number;status:string}>();
  if(!order||order.status==="refunded")return false;
  if(["paid","delivered"].includes(order.status))return true;
  if(order.status!=="pending")return false;
+ const provider=buildPaymentCheckRequest({handle:env.INFINITEPAY_HANDLE,apiKey:env.INFINITEPAY_API_KEY},id,transaction,slug);
  const r=await fetch("https://api.checkout.infinitepay.io/payment_check",{
-  method:"POST",headers:{"content-type":"application/json"},
-  body:JSON.stringify({handle:env.INFINITEPAY_HANDLE,order_nsu:id,transaction_nsu:transaction,slug})});
+  method:"POST",headers:provider.headers,body:JSON.stringify(provider.body)});
  if(!r.ok)return false;
  const j=await r.json() as {success?:boolean;paid?:boolean;amount?:number};
  if(!verifiedPaymentAmount(j,order.total_cents))return false;
