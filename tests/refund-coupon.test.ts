@@ -1,4 +1,4 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
@@ -81,7 +81,7 @@ test("coupon codes are normalized and rejected when malformed", () => {
   assert.equal(normalizeCouponCode("  atp10 "), "ATP10");
   assert.equal(normalizeCouponCode("lancamento-2027"), "LANCAMENTO-2027");
   assert.equal(normalizeCouponCode("ab"), "");
-  assert.equal(normalizeCouponCode("com espaÃ§o"), "");
+  assert.equal(normalizeCouponCode("com espaço"), "");
   assert.equal(normalizeCouponCode("<script>"), "");
   assert.equal(normalizeCouponCode(42), "");
 });

@@ -13,6 +13,7 @@ import { appendProductPDF,productFiles,removeProductPDF } from "./product-files"
 import { overview,adminProducts,publishProduct,presence } from "./admin";
 import { listOrders,refundOrder,adminCoupons,setCouponActive } from "./admin-orders";
 import { adminCustomersPage, confirmPage, customerMaterialsPage } from "./admin-customers-ui";
+import { adminOrdersPage } from "./admin-orders-ui";
 import { listCustomers,createCustomer,grantCourtesy,getCourtesies,resendCourtesy,revokeCourtesy,changeEmailRequest,passwordResetRequest,selfServicePINReset } from "./customer-admin";
 import { applyAction,courtesyDownload,courtesySessionDownload,login,logout,myAccount,purchaseFileDownload } from "./customer-public";
 import { pinState,pinRequest,pinEnroll,pinLogin,pinLogout,hasAdminPin } from "./admin-pin";
@@ -63,6 +64,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContext):Promise<Response>
  if((p==="/adm"||p==="/adm/")&&method==="GET")return html(adminPage(),req);
  if(p==="/adm/produtos"&&method==="GET")return html(adminImport(),req);
  if(p==="/adm/alunos"&&method==="GET")return html(adminCustomersPage(),req);
+ if(p==="/adm/pedidos"&&method==="GET")return html(adminOrdersPage(),req);
  if(["POST","PUT","PATCH","DELETE"].includes(method)&&p!=="/api/webhooks/infinitepay"&&!originOK(req))
   return json({error:"Origem não permitida"},403);
  if(p==="/api/products"&&method==="GET")return listPublishedProducts(env,pageOffset(url.searchParams.get("offset")),url.searchParams.get("q")||"",url.searchParams.get("category")||"");
