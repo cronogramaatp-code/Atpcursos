@@ -56,3 +56,32 @@ Esta seção **substitui estados antigos** de planejamento, logo ausente e infra
 - A conexão Cloudflare não permitiu salvar secrets nesta execução; não repetir tentativa por outro caminho para evitar contornar bloqueio. Próxima etapa depende do fluxo seguro de configuração de segredos pela pessoa administradora.
 - Todas as cópias de código acompanhadas na branch `feat/spec-kit-loja-pdfs`, com branch de backup local para preservar commit equivalente. Última conferência da loja: 21 testes; MCP: 4 testes; builds Pages aprovados. 
 - Faltam credenciais/merchant InfinitePay, remetente escolhido explicitamente para o envio de teste, segredos de Access/Resend, teste da segunda conta ChatGPT, cadastro dos PDFs reais e Quality Gate de produção. **Status PARTIAL**.
+
+## Estado consolidado — produção publicada em 07/12/2026 (R5)
+
+Esta seção **substitui** o estado de "não publicado" das seções anteriores.
+
+- Loja publicada em produção: projeto Pages `atpcursos-producao`, domínio
+  `https://atpcursos.cronogramaatp.com.br`, commit `6adc4cb`. Endereço público oficial
+  `https://atpconcursos.pages.dev/pdfs`, servido pelo gateway do portal.
+- Portal `atpconcursos` atualizado pela branch `feat/pdf-store-integration-20261207`
+  (commit `188b48e`), com `PDF_STORE_ENABLED=true`. D1, radar, cursos, login e
+  administração do portal preservados; a administração da loja não é exposta no portal.
+- Flags: `CHECKOUT_ENABLED=false` na loja e `RECONCILIATION_ENABLED=false` no Worker
+  `atpconcursos-reconciler` (cron de 10 minutos já registrado).
+- D1 comercial migrado de `0006` a `0010` após backup SQL; catálogo com 2 combos
+  completos publicados (GCM Itanhaém e GCM Mauá, 8 arquivos e R$ 37,00 cada) e 3
+  rascunhos mantidos sem arquivos.
+- Configurados `BUYER_HASH_KEY`, `PIN_PEPPER`, `PUBLIC_CUSTOMER_BASE_URL` e
+  `RESEND_FROM_EMAIL`. A chave `INFINITEPAY_API_KEY` existente foi preservada, não lida.
+- Marca d'água agora inclui referência rastreável do pedido além de nome e e-mail.
+- **Bloqueio para vender:** `RESEND_API_KEY` ausente. Ela impede o envio de PDFs, a
+  ativação do PIN administrativo, a redefinição de senha do aluno, os alertas de venda e
+  a própria elegibilidade do checkout. Também pendentes: rotação da chave InfinitePay,
+  teste de pagamento real com estorno, rota administrativa de estorno e cupons.
+- A biblioteca local do VAIO tem 84 PDFs válidos cobrindo 9 concursos (Itanhaém, Mauá,
+  Guarulhos, Paulínia, São Gonçalo, Limeira, PM-PE, CBM-PE). Os 3 concursos sem arquivos
+  vinculados **têm** material disponível; falta decisão editorial de quais simulados
+  entram em cada combo antes de ampliar o catálogo.
+- Detalhes e evidências: `docs/PRODUCTION-RELEASE-20261207.md`.
+

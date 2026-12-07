@@ -1,0 +1,76 @@
+# Release de produção — 2026-12-07 (R5)
+
+Registro factual da publicação da loja de PDFs no ambiente oficial. Substitui estados
+anteriores de "não publicado" para a loja comercial.
+
+## O que foi publicado
+
+| Item | Valor |
+| --- | --- |
+| Loja (Cloudflare Pages) | `atpcursos-producao` — commit `6adc4cb359743264003ba69b0af4f62da628c52f` |
+| Domínio da loja | `https://atpcursos.cronogramaatp.com.br` e `https://atpcursos-producao.pages.dev` |
+| Portal (Cloudflare Pages) | `atpconcursos` — branch `feat/pdf-store-integration-20261207`, commit `188b48e` |
+| Endereço público da loja | `https://atpconcursos.pages.dev/pdfs` (gateway no portal) |
+| D1 comercial | `atpcursos-production-db` (`449f1ed4-1408-430e-a87f-7b05834bb61e`) |
+| R2 comercial | `atpcursos-production-pdfs` |
+| Reconciliador | Worker `atpconcursos-reconciler`, cron `*/10 * * * *` |
+
+## Flags ativas
+
+- `CHECKOUT_ENABLED=false` na loja: o checkout responde 503 e não cria cobrança.
+- `PDF_STORE_ENABLED=true` no portal: apenas as rotas públicas de `/pdfs` são liberadas;
+  administração, banco e radar do portal permanecem isolados.
+- `RECONCILIATION_ENABLED=false` no reconciliador: inerte até as credenciais de envio
+  de e-mail existirem.
+
+## Banco de dados
+
+- Backup prévio: export SQL completo do D1 comercial antes de qualquer migração.
+- Migrações `0006`–`0010` aplicadas no D1 comercial e verificadas por consulta
+  (`admin_pin_accounts`, `customer_order_links`, `payment_event_retries`,
+  `bundle_release_schedule` e os gatilhos de publicação/autoria).
+- Migrações `0001`–`0005` já estavam aplicadas; conferidas por `PRAGMA table_info`.
+- Catálogo: 5 rascunhos existentes. Foram publicados somente os 2 combos completos
+  com 8 arquivos e vínculo verificado (GCM Itanhaém, GCM Mauá, R$ 37,00 cada).
+  `page_count` dos arquivos foi preenchido a partir da medição real dos originais no R2.
+
+## Variáveis configuradas no projeto da loja
+
+Configuradas: `BUYER_HASH_KEY`, `PIN_PEPPER` (segredos gerados com entropia de 256 bits),
+`PUBLIC_CUSTOMER_BASE_URL=https://atpconcursos.pages.dev/pdfs`, `RESEND_FROM_EMAIL`.
+Preservadas: `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `ADMIN_ALLOWED_EMAILS`,
+`INFINITEPAY_HANDLE`, `INFINITEPAY_API_KEY` (segredo existente, não lido),
+`PUBLIC_BASE_URL`, `ENVIRONMENT=production`, `CHECKOUT_ENABLED=false`.
+
+## Pendências bloqueantes antes de habilitar vendas
+
+1. `RESEND_API_KEY` ausente. Além do envio de PDFs, ela bloqueia: ativação de PIN do
+   administrador (o painel fica inacessível), redefinição de senha do aluno, alertas de
+   venda e a própria elegibilidade do checkout (`deliveryConfigReady`).
+2. Taxa de conciliação: o reconciliador precisa das credenciais de pagamento e de e-mail
+   para sair de `RECONCILIATION_ENABLED=false`.
+3. Rotação da chave InfinitePay já compartilhada, antes da abertura comercial.
+4. Teste de pagamento real com valor definido e procedimento de estorno.
+5. Controle de estorno pela interface: o bloqueio de acesso já ocorre quando o status do
+   pedido é `refunded`, mas não existe rota administrativa para registrar o estorno.
+6. Cupons promocionais não implementados.
+
+## Evidências desta release
+
+- Loja: 115/115 testes Node, `tsc --noEmit` e `npm run build:pages` aprovados.
+- Portal: 5/5 testes de gateway e 1/1 teste integrado loja+portal.
+- CI GitHub: jobs "Loja" e "MCP" verdes no commit promovido.
+- `tests/schema_smoke.py`: migrações 0001–0010 aprovadas.
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilidades (loja e MCP).
+- Originais no R2: 16/16 PDFs válidos, tamanhos conferidos, pares prova/gabarito coerentes.
+- Marca d'água: 23/23 páginas carimbadas em PDF real do R2, conteúdo original preservado,
+  com nome, e-mail e referência rastreável do pedido.
+- Rotas verificadas em produção: `/health`, `/loja`, `/api/products`, `/sitemap.xml`,
+  `/adm` (Cloudflare Access), `/pdfs/loja`, `/pdfs/produto/*`, `/pdfs/api/products`,
+  `/pdfs/api/checkout` (503), `/pdfs/api/webhooks/infinitepay` (400 para evento inválido).
+
+## Rollback
+
+Desligar `PDF_STORE_ENABLED` no portal e `CHECKOUT_ENABLED` na loja; reverter os
+deployments anteriores de ambos os projetos. Não há migração destrutiva a desfazer e
+nenhum dado de comprador foi apagado.
