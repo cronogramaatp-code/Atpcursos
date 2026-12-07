@@ -55,11 +55,11 @@ async function load(){
  const d=await r.json();
  $('#login').hidden=true;$('#account').hidden=false;
  $('#hello').textContent='Olá, '+d.customer.full_name;
- const labels={pending:'Aguardando pagamento',checkout_failed:'Pagamento não concluído',paid:'Pagamento confirmado',delivered:'Entregue',refunded:'Reembolsado'};
+ const labels={pending:'Aguardando pagamento',checkout_failed:'Pagamento não concluído',paid:'Pagamento confirmado',delivered:'Materiais preparados',refunded:'Reembolsado'};
  $('#purchases').innerHTML=(d.purchases||[]).map(order=>{
   const files=(order.files||[]).map(file=>'<div class="row" style="padding:10px 0"><span>'+esc(file.title)+'</span>'+
   (file.downloadable?'<a class="btn" href="/api/customer/purchases/'+encodeURIComponent(file.kind)+'/'+encodeURIComponent(file.id)+'/download">Baixar PDF</a>':
-  '<small>'+(order.status==='refunded'?'Acesso indisponível':'Em processamento')+'</small>')+'</div>').join('');
+  '<small>'+(order.status==='refunded'?'Acesso indisponível':file.releaseAt&&file.releaseAt*1000>Date.now()?'Liberação em '+esc(new Date(file.releaseAt*1000).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+' (Brasília)':'Em processamento')+'</small>')+'</div>').join('');
   return '<section class="card" style="margin-bottom:14px"><h4>'+esc(labels[order.status]||order.status)+'</h4><p class="muted">Pedido '+esc(order.id.slice(0,8))+' · '+esc((order.totalCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}))+'</p>'+files+'</section>';
  }).join('')||'<p>Suas compras aparecerão aqui após confirmação. Os links também são enviados por e-mail.</p>';
  $('#files').innerHTML=(d.courtesies||[]).map(g=>'<div class="row" style="padding:12px 0"><b>'+esc(g.title)+'</b><a class="btn" href="/api/customer/courtesies/'+encodeURIComponent(g.id)+'/download">Baixar PDF</a></div>').join('')||'<p>Você ainda não possui cortesias ativas.</p>';

@@ -88,3 +88,17 @@ test("checkout fails without any valid bundle file before inserting a partial or
   assert.equal(count("orders"),0);
  }finally{sqlite.close();}
 });
+
+test("checkout snapshots a 120-file bundle in one transaction and generates one provider request",async()=>{
+ const {sqlite,env,request,count,batches}=setup(120);
+ const original=globalThis.fetch;
+ let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({url:"https://checkout.infinitepay.com.br/checkout/test"}),{status:200,headers:{"content-type":"application/json"}});};
+ try{
+  assert.equal((await createCheckout(request(),env)).status,200);
+  assert.equal(batches(),1);
+  assert.equal(count("order_item_files"),120);
+  assert.equal(calls,1);
+  assert.equal((sqlite.prepare("SELECT MAX(position) AS n FROM order_item_files").get() as any).n,119);
+ }finally{globalThis.fetch=original;sqlite.close();}
+});

@@ -30,12 +30,12 @@ export async function createCheckout(req:Request,env:Env){
  if(name.length<2||name.length>120||/[<>\x00-\x1f]/.test(name)||!emailOK(email))return json({error:"Nome ou e-mail inválidos"},422);
  const {products,hash,pricing}=await quote(env,email,ids),orderId=uuid();
  // Read and validate all bundle files before inserting any order rows.
- const fileSets: {itemId:string;product:P;files:{id:string;title:string;original_key:string;position:number}[]}[]=[];
+ const fileSets: {itemId:string;product:P}[]=[];
  for(const p of products){
-  const files=await env.DB.prepare("SELECT id,title,original_key,position FROM product_files WHERE product_id=? ORDER BY position,created_at,id")
-   .bind(p.id).all<{id:string;title:string;original_key:string;position:number}>();
-  if(!files.results.length||files.results.some(f=>!f.id||!f.original_key||!f.title))throw Error("product invalid");
-  fileSets.push({itemId:uuid(),product:p,files:files.results});
+  const files=await env.DB.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(CASE WHEN id='' OR original_key='' OR title='' THEN 1 ELSE 0 END),0) AS invalid FROM product_files WHERE product_id=?")
+   .bind(p.id).first<{n:number;invalid:number}>();
+  if(!files?.n||files.invalid)throw Error("product invalid");
+  fileSets.push({itemId:uuid(),product:p});
  }
  // D1 batch executes these statements as one transaction: a failure rolls back
  // the order and its immutable product-file snapshots before payment creation.
@@ -43,13 +43,12 @@ export async function createCheckout(req:Request,env:Env){
   env.DB.prepare("INSERT INTO orders(id,buyer_name,buyer_email,buyer_email_hash,status,total_cents,full_cents,discount_cents,discount_rate,provider_order_nsu) VALUES(?,?,?,?,?,?,?,?,?,?)")
    .bind(orderId,name,email,hash,"pending",pricing.totalCents,pricing.fullCents,pricing.discountCents,pricing.ratePercent,orderId)
  ];
- for(const {itemId,product:p,files} of fileSets){
+ for(const {itemId,product:p} of fileSets){
   statements.push(env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,title_snapshot,price_snapshot_cents,original_key_snapshot) VALUES(?,?,?,?,?,?)")
-   .bind(itemId,orderId,p.id,p.title,p.price_cents,files[0].original_key));
-  files.forEach((f,pos)=>statements.push(
-   env.DB.prepare("INSERT INTO order_item_files(id,order_item_id,product_file_id,title_snapshot,original_key_snapshot,position) VALUES(?,?,?,?,?,?)")
-   .bind(uuid(),itemId,f.id,f.title,f.original_key,pos)
-  ));
+   .bind(itemId,orderId,p.id,p.title,p.price_cents,p.original_key));
+  // One SQL statement per product, not one per PDF. Published file sets are immutable.
+  statements.push(env.DB.prepare("INSERT INTO order_item_files(id,order_item_id,product_file_id,title_snapshot,original_key_snapshot,position) SELECT lower(hex(randomblob(16))),?,id,title,original_key,ROW_NUMBER() OVER(ORDER BY position,created_at,id)-1 FROM product_files WHERE product_id=?")
+   .bind(itemId,p.id));
  }
  await env.DB.batch(statements); const origin=env.PUBLIC_BASE_URL||new URL(req.url).origin;
  const provider=buildCheckoutRequest({handle:env.INFINITEPAY_HANDLE,apiKey:env.INFINITEPAY_API_KEY},
@@ -131,7 +130,7 @@ export async function reconcile(env:Env){
    }
   }catch{}
  }
- const pending=await env.DB.prepare("SELECT id FROM orders WHERE status='paid' ORDER BY paid_at ASC LIMIT 10").all<{id:string}>();
+ const pending=await env.DB.prepare("SELECT id FROM orders WHERE status='paid' ORDER BY MAX(COALESCE((SELECT MAX(updated_at) FROM bundle_deliveries WHERE order_id=orders.id),''),COALESCE((SELECT updated_at FROM bundle_notifications WHERE order_id=orders.id),''),COALESCE((SELECT MAX(updated_at) FROM deliveries WHERE order_id=orders.id),''),COALESCE(paid_at,'')) ASC,id ASC LIMIT 10").all<{id:string}>();
  for(const o of pending.results)try{await Promise.allSettled([fulfillOrder(env,o.id),notifyConfirmedSale(env,o.id)])}catch{}
  // Reconcile missed alerts, including already delivered orders, without blocking payment settlement.
  try {

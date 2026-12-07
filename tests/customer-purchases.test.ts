@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { secretHash } from "../src/domain/customer";
-import { emailHash } from "../src/infra";
+import { emailHash,sha256 } from "../src/infra";
+import { getBundleDownload } from "../src/bundle-fulfillment";
 import { myAccount, purchaseFileDownload, applyAction } from "../src/customer-public";
 import app from "../src/index";
 
@@ -133,5 +134,36 @@ test("worker routes enforce purchase ownership on actual HTTP endpoints",async()
   const html=await app.fetch(f.request("/meus-materiais",false),f.env,{} as any);
   assert.equal(html.status,200);
   assert.match(await html.text(),/Minhas compras/);
+ }finally{f.db.close();}
+});
+
+test("future PDF is blocked on BOTH download routes without consuming token; release then refund",async()=>{
+ const f=await fixture();
+ try{
+  const [order,, ,item]=f.orders[0];
+  const file="a4444444-4444-4444-8444-444444444444";
+  const delivery="a5555555-5555-4555-8555-555555555555";
+  const key="personalized-bundles/future.pdf";
+  f.db.prepare("INSERT INTO order_item_files(id,order_item_id,title_snapshot,original_key_snapshot,position) VALUES(?,?,?,?,?)").run(file,item,"PDF final","originals/final.pdf",1);
+  f.db.prepare("INSERT INTO bundle_deliveries(id,order_item_file_id,order_id,status,personalized_key) VALUES(?,?,?,?,?)").run(delivery,file,order,"ready",key);
+  const get=f.env.PDFS.get;
+  f.env.PDFS.get=async(k:string)=>k===key?{body:new Blob(["%PDF-1.7 TEST"]).stream()}:get(k);
+  const token=crypto.randomUUID()+crypto.randomUUID(),hash=await sha256(token);
+  f.db.prepare("INSERT INTO bundle_download_tokens(token_hash,delivery_id,expires_at,remaining_uses) VALUES(?,?,?,?)").run(hash,delivery,Math.floor(Date.now()/1000)+864000,5);
+  const list=await (await myAccount(f.request("/api/customer/me"),f.env)).json() as any;
+  const purchase=list.purchases.find((p:any)=>p.id===order);
+  assert.equal(purchase.files[0].downloadable,true);
+  assert.equal(purchase.files[1].downloadable,false);
+  assert.ok(purchase.files[1].releaseAt>Math.floor(Date.now()/1000));
+  assert.equal((await purchaseFileDownload(f.request("/x"),f.env,"bundle",delivery)).status,403);
+  assert.equal((await getBundleDownload(f.env,token)).status,403);
+  assert.equal((f.db.prepare("SELECT remaining_uses FROM bundle_download_tokens WHERE token_hash=?").get(hash) as any).remaining_uses,5);
+  f.db.prepare("UPDATE orders SET paid_at=datetime('now','-7 days','-1 second') WHERE id=?").run(order);
+  assert.equal((await purchaseFileDownload(f.request("/x"),f.env,"bundle",delivery)).status,200);
+  assert.equal((await getBundleDownload(f.env,token)).status,200);
+  assert.equal((f.db.prepare("SELECT remaining_uses FROM bundle_download_tokens WHERE token_hash=?").get(hash) as any).remaining_uses,4);
+  f.db.prepare("UPDATE orders SET status='refunded' WHERE id=?").run(order);
+  assert.equal((await purchaseFileDownload(f.request("/x"),f.env,"bundle",delivery)).status,403);
+  assert.equal((await getBundleDownload(f.env,token)).status,403);
  }finally{f.db.close();}
 });

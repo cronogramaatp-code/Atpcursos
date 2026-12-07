@@ -5,6 +5,7 @@ import { MAX_PDF_BYTES } from "./product-files";
 type Snapshot={id:string;title_snapshot:string;original_key_snapshot:string};
 type Delivery={id:string;status:string;personalized_key:string|null};
 const tokenPattern=/^[a-f\d-]{72}$/i;
+const FILES_PER_PASS=3;
 const cleanLabel=(name:string)=>name.replace(/[<>\r\n]/g," ").slice(0,125);
 
 /** Returns false only for orders created before multi-PDF snapshots existed. */
@@ -16,10 +17,9 @@ export async function fulfillBundleOrder(env:Env,orderId:string):Promise<boolean
  const order=await env.DB.prepare("SELECT buyer_name,buyer_email,status FROM orders WHERE id=?")
   .bind(orderId).first<{buyer_name:string;buyer_email:string;status:string}>();
  if(!order||!["paid","delivered"].includes(order.status))return true;
- const snapshots=await env.DB.prepare("SELECT f.id,f.title_snapshot,f.original_key_snapshot FROM order_item_files f JOIN order_items i ON i.id=f.order_item_id WHERE i.order_id=? ORDER BY i.id,f.position")
-  .bind(orderId).all<Snapshot>();
- if(!snapshots.results.length)return true;
- // Complete every file in the order; partial failures remain retryable.
+ const snapshots=await env.DB.prepare("SELECT f.id,f.title_snapshot,f.original_key_snapshot FROM order_item_files f JOIN order_items i ON i.id=f.order_item_id JOIN bundle_release_schedule rs ON rs.file_id=f.id LEFT JOIN bundle_deliveries d ON d.order_item_file_id=f.id WHERE i.order_id=? AND rs.release_at IS NOT NULL AND (d.id IS NULL OR d.status IN ('pending','error') OR (d.status='processing' AND d.updated_at<datetime('now','-10 minutes'))) ORDER BY CASE WHEN rs.release_at<=CAST(strftime('%s','now') AS INTEGER) THEN 0 ELSE 1 END,CASE WHEN d.id IS NULL THEN 0 ELSE 1 END,d.updated_at,rs.release_at,i.id,f.position LIMIT ?")
+  .bind(orderId,FILES_PER_PASS).all<Snapshot>();
+ // Prepare bounded batches. Unprocessed files and failures are revisited by reconciliation.
  for(const f of snapshots.results){
   await env.DB.prepare("INSERT OR IGNORE INTO bundle_deliveries(id,order_item_file_id,order_id,status) VALUES(?,?,?,'pending')")
    .bind(uuid(),f.id,orderId).run();
@@ -46,16 +46,21 @@ export async function fulfillBundleOrder(env:Env,orderId:string):Promise<boolean
  }
  const remaining=await env.DB.prepare("SELECT COUNT(*) AS pending FROM order_item_files f JOIN order_items i ON i.id=f.order_item_id LEFT JOIN bundle_deliveries d ON d.order_item_file_id=f.id WHERE i.order_id=? AND (d.id IS NULL OR d.status NOT IN ('ready','sent'))")
   .bind(orderId).first<{pending:number}>();
- if(remaining?.pending)return true;
- // Only one process may send the email for the entire order.
+ // Notify as soon as the first unlocked material is prepared; never send locked links.
+ // Later materials remain available permanently in the authenticated library.
+ const notification=await env.DB.prepare("SELECT status FROM bundle_notifications WHERE order_id=?").bind(orderId).first<{status:string}>();
+ if(notification?.status==="sent"){
+  if(remaining?.pending===0)await env.DB.prepare("UPDATE orders SET status='delivered' WHERE id=? AND status='paid'").bind(orderId).run();
+  return true;
+ }
+ const ready=await env.DB.prepare("SELECT d.id,f.title_snapshot,rs.release_at FROM bundle_deliveries d JOIN order_item_files f ON f.id=d.order_item_file_id JOIN bundle_release_schedule rs ON rs.file_id=f.id WHERE d.order_id=? AND d.status IN ('ready','sent') AND rs.release_at<=CAST(strftime('%s','now') AS INTEGER) ORDER BY rs.release_at,f.order_item_id,f.position LIMIT 20")
+  .bind(orderId).all<{id:string;title_snapshot:string;release_at:number}>();
+ if(!ready.results.length)return true;
  await env.DB.prepare("INSERT OR IGNORE INTO bundle_notifications(order_id,status) VALUES(?,'pending')").bind(orderId).run();
  const claim=await env.DB.prepare("UPDATE bundle_notifications SET status='processing',updated_at=CURRENT_TIMESTAMP WHERE order_id=? AND (status IN ('pending','error') OR (status='processing' AND updated_at<datetime('now','-10 minutes')))")
   .bind(orderId).run();
  if((claim.meta?.changes||0)!==1)return true;
  try{
-  const ready=await env.DB.prepare("SELECT d.id,f.title_snapshot,rs.release_at FROM bundle_deliveries d JOIN order_item_files f ON f.id=d.order_item_file_id JOIN bundle_release_schedule rs ON rs.file_id=f.id WHERE d.order_id=? AND d.status IN ('ready','sent') AND rs.release_at IS NOT NULL ORDER BY f.order_item_id,f.position")
-   .bind(orderId).all<{id:string;title_snapshot:string;release_at:number}>();
-  if(ready.results.length!==snapshots.results.length)throw Error("BUNDLE_INCOMPLETE");
   const links:string[]=[];
   for(const f of ready.results){
    const token=uuid()+uuid();
@@ -63,15 +68,14 @@ export async function fulfillBundleOrder(env:Env,orderId:string):Promise<boolean
     .bind(await sha256(token),f.id,Math.max(now(),f.release_at)+72*3600,5).run();
    links.push(cleanLabel(f.title_snapshot)+" — disponível a partir de "+new Date(f.release_at*1000).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})+" (Brasília)\n"+env.PUBLIC_BASE_URL+"/api/bundle-download/"+token);
   }
-  const message="Seus materiais personalizados ATP Concursos têm liberação programada. O combo completo fica disponível após 7 dias da confirmação do pagamento.\n\n"+links.join("\n\n")+"\n\nCada link permite até 5 downloads e expira 72 horas após a disponibilização ou o envio, o que ocorrer por último. Acesse também sua biblioteca: "+env.PUBLIC_BASE_URL+"/meus-materiais";
+  const message="Seu pagamento ATP Concursos foi confirmado. Os materiais já preparados e liberados estão abaixo; os demais podem ser consultados na biblioteca. Nos combos, o último PDF fica disponível após sete dias completos.\n\n"+links.join("\n\n")+"\n\nCada link permite até 5 downloads e expira em 72 horas. Para acessar todos os materiais liberados e futuros, crie seu PIN com o e-mail da compra na biblioteca: "+env.PUBLIC_BASE_URL+"/meus-materiais";
   const mail=await fetch("https://api.resend.com/emails",{
    method:"POST",headers:{"authorization":"Bearer "+env.RESEND_API_KEY,"content-type":"application/json","Idempotency-Key":"bundle-"+orderId},
    body:JSON.stringify({from:env.RESEND_FROM_EMAIL,to:[order.buyer_email],subject:"Seus PDFs atpconcursos estão prontos",text:message})
   });
   if(!mail.ok)throw Error("EMAIL_UNAVAILABLE");
   await env.DB.prepare("UPDATE bundle_notifications SET status='sent',sent_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(orderId).run();
-  await env.DB.prepare("UPDATE bundle_deliveries SET status='sent',sent_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE order_id=? AND status='ready'").bind(orderId).run();
-  await env.DB.prepare("UPDATE orders SET status='delivered' WHERE id=? AND status='paid'").bind(orderId).run();
+  if(remaining?.pending===0)await env.DB.prepare("UPDATE orders SET status='delivered' WHERE id=? AND status='paid'").bind(orderId).run();
  }catch(err){
   await env.DB.prepare("UPDATE bundle_notifications SET status='error',updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(orderId).run();
  }
