@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "atpconcursos-reconciler",
+  "main": "src/reconciler-worker.ts",
+  "compatibility_date": "2026-10-30",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": [
+      "*/10 * * * *"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "atpcursos-production-db",
+      "database_id": "449f1ed4-1408-430e-a87f-7b05834bb61e"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PDFS",
+      "bucket_name": "atpcursos-production-pdfs"
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "ENVIRONMENT": "production",
+    "RECONCILIATION_ENABLED": "false",
+    "CHECKOUT_ENABLED": "false",
+    "PUBLIC_BASE_URL": "https://atpcursos.cronogramaatp.com.br",
+    "PUBLIC_CUSTOMER_BASE_URL": "https://atpconcursos.pages.dev/pdfs",
+    "INFINITEPAY_HANDLE": "leandrojsouza"
+  }
+}
